@@ -37,7 +37,7 @@ function AttendanceTooltip({ active, payload, threshold }) {
       <p className="text-slate-400">
         Present: {item.present} · Absent: {item.absent} · Excused: {item.excused}
       </p>
-      <p className="text-slate-500">Threshold: {threshold}%</p>
+      <p className="text-slate-400">Threshold: {threshold}%</p>
     </div>
   );
 }
@@ -58,7 +58,7 @@ export function AttendanceChart({ subjects = [], threshold = 75, height = 250 })
 
   return (
     <div className="w-full" style={{ height }} aria-label="Attendance percentage by subject chart">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <BarChart data={data} margin={{ top: 12, right: 16, left: -12, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
           <XAxis

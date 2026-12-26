@@ -75,6 +75,7 @@ export function NotificationsPage() {
           >
             <button
               type="button"
+              aria-pressed={!unreadOnly}
               onClick={() => {
                 setUnreadOnly(false);
                 setPage(1);
@@ -87,6 +88,7 @@ export function NotificationsPage() {
             </button>
             <button
               type="button"
+              aria-pressed={unreadOnly}
               onClick={() => {
                 setUnreadOnly(true);
                 setPage(1);
@@ -152,7 +154,7 @@ export function NotificationsPage() {
                       <Badge tone={meta.tone}>{meta.label}</Badge>
                     </div>
                     <p className="text-xs leading-relaxed text-slate-300">{item.body}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-400">
                       {formatDateTime(timestamp, timezone)} · {formatRelativeTime(timestamp)}
                     </p>
                   </div>

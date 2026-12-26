@@ -379,6 +379,7 @@ export function AssignmentsPage() {
                   <button
                     type="button"
                     onClick={() => toggleComplete(item)}
+                    aria-pressed={isCompleted}
                     aria-label={
                       isCompleted
                         ? `Mark "${item.title}" pending`

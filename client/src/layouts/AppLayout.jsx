@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Bell,
@@ -32,6 +32,8 @@ export const NAV_ITEMS = [
 ];
 
 const SIDEBAR_STORAGE_KEY = 'campusos.sidebar.collapsed';
+const DRAWER_FOCUSABLE =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function getPageTitle(pathname) {
   const exact = NAV_ITEMS.find((item) =>
@@ -54,6 +56,8 @@ export function AppLayout() {
     }
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileMenuBtnRef = useRef(null);
+  const mobileDrawerRef = useRef(null);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -61,11 +65,43 @@ export function AppLayout() {
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') setMobileOpen(false);
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+        return;
+      }
+      if (event.key === 'Tab' && mobileDrawerRef.current) {
+        const focusable = Array.from(
+          mobileDrawerRef.current.querySelectorAll(DRAWER_FOCUSABLE),
+        ).filter((el) => {
+          const style = window.getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const focusTimer = window.setTimeout(() => {
+      mobileDrawerRef.current?.querySelector('button')?.focus();
+    }, 0);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      mobileMenuBtnRef.current?.focus();
+    };
   }, [mobileOpen]);
 
   function toggleCollapsed() {
@@ -124,7 +160,7 @@ export function AppLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#0b1120] text-slate-100">
+    <div className="flex min-h-screen overflow-x-clip bg-[#0b1120] text-slate-100">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -158,6 +194,7 @@ export function AppLayout() {
               type="button"
               onClick={toggleCollapsed}
               aria-label="Collapse sidebar"
+              aria-expanded={!collapsed}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-[#17233d] hover:text-white"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -173,6 +210,7 @@ export function AppLayout() {
               type="button"
               onClick={toggleCollapsed}
               aria-label="Expand sidebar"
+              aria-expanded={!collapsed}
               className="mb-2 flex w-full items-center justify-center rounded-lg py-2 text-slate-400 hover:bg-[#17233d] hover:text-white"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -226,13 +264,22 @@ export function AppLayout() {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div
+          id="mobile-nav-drawer"
+          className="fixed inset-0 z-50 md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-slate-700/50 bg-[#111a2e] shadow-2xl">
+          <aside
+            ref={mobileDrawerRef}
+            className="relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-slate-700/50 bg-[#111a2e] shadow-2xl"
+          >
             <div className="flex h-16 items-center justify-between border-b border-slate-700/40 px-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#3b82f6] to-[#8b5cf6] text-white">
@@ -269,9 +316,12 @@ export function AppLayout() {
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-700/40 bg-[#0b1120]/90 px-4 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
+              ref={mobileMenuBtnRef}
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-drawer"
               className="rounded-lg border border-slate-700/50 bg-[#111a2e] p-2 text-slate-300 hover:text-white md:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
@@ -291,7 +341,10 @@ export function AppLayout() {
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#8b5cf6] px-1 text-[10px] font-semibold text-white">
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#8b5cf6] px-1 text-[10px] font-semibold text-white"
+                >
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}

@@ -152,7 +152,7 @@ export function DashboardPage() {
             title="Attendance by Subject"
             subtitle={`Overall: ${formatPercentage(attendanceSummary.overall?.percentage)} · Threshold: ${threshold}%`}
             action={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {belowThresholdSubjects.length > 0 && (
                   <Badge tone="amber">
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />

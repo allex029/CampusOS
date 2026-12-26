@@ -161,7 +161,7 @@ export function LoginPage() {
               <Field label="Full Name" htmlFor="auth-name">
                 <div className="relative">
                   <User
-                    className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500"
+                    className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
                     aria-hidden="true"
                   />
                   <Input
@@ -180,7 +180,7 @@ export function LoginPage() {
             <Field label="Email address" htmlFor="auth-email" required>
               <div className="relative">
                 <Mail
-                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500"
+                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
                   aria-hidden="true"
                 />
                 <Input
@@ -199,7 +199,7 @@ export function LoginPage() {
             <Field label="Password" htmlFor="auth-password" required>
               <div className="relative">
                 <Lock
-                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500"
+                  className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
                   aria-hidden="true"
                 />
                 <Input
@@ -226,7 +226,7 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <div className="my-5 flex items-center gap-3 text-xs text-slate-500">
+          <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
             <span className="h-px flex-1 bg-slate-700/50" aria-hidden="true" />
             OR
             <span className="h-px flex-1 bg-slate-700/50" aria-hidden="true" />

@@ -244,7 +244,7 @@ export function ExamsPage() {
               : 'Add your upcoming exams to track countdowns and schedule revision sessions.'
           }
           action={
-            subjects.length > 0 && (
+            subjects.length > 0 ? (
               <Button
                 size="sm"
                 onClick={() => {
@@ -255,6 +255,13 @@ export function ExamsPage() {
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Add Exam
               </Button>
+            ) : (
+              <Link
+                to="/settings"
+                className="inline-flex h-8 items-center justify-center rounded-lg border border-transparent bg-[#3b82f6] px-3 text-xs font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500"
+              >
+                Add Subjects in Settings
+              </Link>
             )
           }
         />
@@ -292,7 +299,7 @@ export function ExamsPage() {
                   </p>
                   {exam.location && (
                     <p className="flex items-center gap-2 text-slate-400">
-                      <MapPin className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                      <MapPin className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                       {exam.location}
                     </p>
                   )}

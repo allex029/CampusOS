@@ -158,7 +158,7 @@ export function SettingsPage() {
                       max={100}
                       value={Number(attendanceThreshold) || 75}
                       onChange={(e) => setAttendanceThreshold(e.target.value)}
-                      className="flex-1 accent-[#3b82f6]"
+                      className="min-w-0 flex-1 accent-[#3b82f6]"
                     />
                     <Input
                       id="settings-threshold"
