@@ -32,7 +32,7 @@ export function StudyMinutesChart({ data = [], height = 220 }) {
 
   return (
     <div className="w-full" style={{ height }} aria-label="Study minutes chart">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <BarChart data={data} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
           <XAxis

@@ -2,6 +2,9 @@ import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/format.js';
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ open, onClose, title, subtitle, size = 'md', children }) {
   const titleId = useId();
   const dialogRef = useRef(null);
@@ -18,15 +21,41 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children })
       if (event.key === 'Escape') {
         event.stopPropagation();
         onClose();
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll(FOCUSABLE_SELECTOR),
+        ).filter((el) => {
+          const style = window.getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+        if (focusable.length === 0) {
+          event.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey) {
+          if (document.activeElement === first || document.activeElement === dialogRef.current) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    window.setTimeout(() => {
+    const focusTimer = window.setTimeout(() => {
       dialogRef.current?.focus();
     }, 0);
 
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {

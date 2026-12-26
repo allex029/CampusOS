@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpenText,
@@ -291,6 +292,7 @@ export function NotesChatPage() {
                   type="file"
                   accept=".pdf,application/pdf"
                   aria-label="Upload PDF note file"
+                  tabIndex={-1}
                   className="sr-only"
                   onChange={handleFileSelected}
                 />
@@ -305,9 +307,18 @@ export function NotesChatPage() {
                 </Button>
               </div>
             </div>
-            <p className="mt-2 text-[11px] text-slate-500">
+            <p className="mt-2 text-[11px] text-slate-400">
               Only .pdf files up to {formatBytes(MAX_UPLOAD_BYTES)} are accepted. Ingestion status
               updates automatically.
+              {subjects.length === 0 && (
+                <>
+                  {' '}
+                  <Link to="/settings" className="font-medium text-blue-400 hover:text-blue-300">
+                    Add a subject in Settings
+                  </Link>{' '}
+                  before uploading.
+                </>
+              )}
             </p>
             {uploadError && (
               <p
@@ -397,8 +408,8 @@ export function NotesChatPage() {
                       </p>
                     )}
 
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-700/30 pt-2.5">
-                      <span className="text-[11px] text-slate-500">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/30 pt-2.5">
+                      <span className="text-[11px] text-slate-400">
                         {formatDateTime(doc.createdAt, timezone)}
                       </span>
                       <div className="flex items-center gap-1">
@@ -524,7 +535,11 @@ export function NotesChatPage() {
           )}
 
           {/* Message Thread */}
-          <div className="min-h-[340px] flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-700/40 bg-[#0b1120]/50 p-4">
+          <div
+            role="log"
+            aria-label="Chat conversation"
+            className="min-h-[340px] flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-700/40 bg-[#0b1120]/50 p-4"
+          >
             {selectedChatId && chatDetailLoading ? (
               <LoadingSkeleton rows={3} />
             ) : selectedChatId && chatDetailError ? (
@@ -583,8 +598,9 @@ export function NotesChatPage() {
                                 key={`${msg.id}-cit-${idx}`}
                                 type="button"
                                 onClick={() => setActiveCitation(cit)}
+                                title={`${cit.documentName} (page ${cit.page})`}
                                 className={cn(
-                                  'inline-flex items-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:text-white',
+                                  'inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:text-white',
                                 )}
                               >
                                 <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />

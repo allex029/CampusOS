@@ -244,7 +244,7 @@ export function AttendancePage() {
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <Button
                     variant="secondary"
-                    className="border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/15"
+                    className="border-emerald-500/40 px-2 text-xs text-emerald-300 hover:bg-emerald-500/15 sm:px-4 sm:text-sm"
                     onClick={() => handleQuickMark('present')}
                     loading={createAttendance.isPending}
                     disabled={subjects.length === 0}
@@ -253,7 +253,7 @@ export function AttendancePage() {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="border-rose-500/40 text-rose-300 hover:bg-rose-500/15"
+                    className="border-rose-500/40 px-2 text-xs text-rose-300 hover:bg-rose-500/15 sm:px-4 sm:text-sm"
                     onClick={() => handleQuickMark('absent')}
                     loading={createAttendance.isPending}
                     disabled={subjects.length === 0}
@@ -262,7 +262,7 @@ export function AttendancePage() {
                   </Button>
                   <Button
                     variant="secondary"
-                    className="border-violet-500/40 text-violet-300 hover:bg-violet-500/15"
+                    className="border-violet-500/40 px-2 text-xs text-violet-300 hover:bg-violet-500/15 sm:px-4 sm:text-sm"
                     onClick={() => handleQuickMark('excused')}
                     loading={createAttendance.isPending}
                     disabled={subjects.length === 0}

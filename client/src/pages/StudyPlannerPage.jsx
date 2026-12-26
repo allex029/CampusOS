@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarClock, Clock, Pencil, Plus, Timer, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -375,7 +376,7 @@ export function StudyPlannerPage() {
           title="No study sessions found"
           description="Schedule a session to track your revision progress."
           action={
-            subjects.length > 0 && (
+            subjects.length > 0 ? (
               <Button
                 size="sm"
                 onClick={() => {
@@ -386,6 +387,13 @@ export function StudyPlannerPage() {
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 New Session
               </Button>
+            ) : (
+              <Link
+                to="/settings"
+                className="inline-flex h-8 items-center justify-center rounded-lg border border-transparent bg-[#3b82f6] px-3 text-xs font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500"
+              >
+                Add Subjects in Settings
+              </Link>
             )
           }
         />
