@@ -41,11 +41,26 @@ export function getQueue(name) {
   return getOrCreateQueue(name);
 }
 
-function canUseQueue() {
+async function canUseQueue() {
   if (customQueueFactory) return true;
   if (isQueueRedisReady()) return true;
-  // Trigger lazy connection attempt without blocking request
-  getQueueRedis();
+  // Trigger lazy connection and give initial handshake a brief window so the
+  // very first upload/reminder after startup succeeds instead of failing cold.
+  const client = getQueueRedis();
+  if (isQueueRedisReady()) return true;
+  if (client && (client.status === 'wait' || client.status === 'connecting')) {
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        client.off('ready', done);
+        client.off('error', done);
+        resolve();
+      };
+      const timer = setTimeout(done, 1500);
+      client.once('ready', done);
+      client.once('error', done);
+    });
+  }
   return isQueueRedisReady();
 }
 
@@ -55,7 +70,7 @@ function canUseQueue() {
  * and re-added so updated payloads or deadlines take effect immediately.
  */
 export async function upsertJob(queueName, jobName, data, options = {}) {
-  if (!canUseQueue()) {
+  if (!(await canUseQueue())) {
     logQueueWarning(queueName, 'Redis unavailable; skipping job enqueue');
     return null;
   }
@@ -84,7 +99,7 @@ export async function upsertJob(queueName, jobName, data, options = {}) {
 
 export async function removeJobById(queueName, jobId) {
   if (!jobId) return false;
-  if (!canUseQueue()) {
+  if (!(await canUseQueue())) {
     logQueueWarning(queueName, 'Redis unavailable; skipping job removal');
     return false;
   }

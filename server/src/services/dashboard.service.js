@@ -106,6 +106,7 @@ export function getDayBoundsInTimezone(timezone, referenceDate = new Date()) {
 
 async function countUserDocuments(userObjectId) {
   try {
+    if (mongoose.connection.readyState !== 1) return 0;
     if (mongoose.models.Document) {
       return await mongoose.models.Document.countDocuments({ userId: userObjectId });
     }
@@ -120,6 +121,7 @@ async function countUserDocuments(userObjectId) {
 
 async function countUnreadNotifications(userObjectId) {
   try {
+    if (mongoose.connection.readyState !== 1) return 0;
     if (mongoose.models.Notification) {
       return await mongoose.models.Notification.countDocuments({
         userId: userObjectId,

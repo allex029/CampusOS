@@ -47,8 +47,9 @@ export async function uploadDocument(req, res, next) {
     });
     createdDocId = doc._id;
 
+    let job = null;
     try {
-      await enqueueDocumentIngestion({
+      job = await enqueueDocumentIngestion({
         documentId: String(doc._id),
         userId,
         subjectId: String(subjectId),
@@ -58,6 +59,9 @@ export async function uploadDocument(req, res, next) {
         { err: queueErr, documentId: String(doc._id), userId },
         'Failed to enqueue document ingestion job',
       );
+    }
+
+    if (!job) {
       doc.status = 'failed';
       doc.error = 'Failed to queue document for processing. Please try again.';
       await doc.save();

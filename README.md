@@ -1,6 +1,6 @@
 # CampusOS
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/shubhranshumohanty2005-art/CampusOS/actions/workflows/ci.yml/badge.svg)](https://github.com/shubhranshumohanty2005-art/CampusOS/actions/workflows/ci.yml)
 
 CampusOS is a full-stack AI student productivity platform that combines academic planning (subjects, assignments, exams, attendance tracking, study planner, and reminders) with citation-grounded RAG Q&A over your uploaded PDF lecture notes.
 
