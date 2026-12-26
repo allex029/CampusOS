@@ -98,4 +98,5 @@ E2E_BASE_URL=http://localhost:3000 E2E_API_URL=http://localhost:5000/api/v1 E2E_
 - [Demo Walkthrough](docs/DEMO.md)
 - [Contracts & Baseline Spec](docs/CONTRACTS.md)
 - [Live E2E Verification Report](docs/LIVE_E2E_REPORT.md)
+- [Live Groq API Verification Report](docs/LIVE_GROQ_REPORT.md)
 - [Resource & Free-Tier Benchmark Report](docs/RESOURCE_REPORT.md)

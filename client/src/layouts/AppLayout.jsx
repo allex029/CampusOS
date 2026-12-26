@@ -21,10 +21,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNotificationsQuery } from '../hooks/useNotifications.js';
+import { VerifyEmailBanner } from '../components/auth/VerifyEmailBanner.jsx';
 import { cn, getInitials } from '../utils/format.js';
 
 export const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/notes-chat', label: 'My Notes & AI Chat', icon: BookOpenText },
   { to: '/mcqs', label: 'MCQ Quiz', icon: ListChecks },
   { to: '/summaries', label: 'Summaries', icon: FileText },
@@ -372,7 +373,8 @@ export function AppLayout() {
         </header>
 
         <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-7" tabIndex={-1}>
-          <div className="mx-auto w-full max-w-7xl">
+          <div className="mx-auto w-full max-w-7xl space-y-4">
+            <VerifyEmailBanner />
             <Outlet />
           </div>
         </main>

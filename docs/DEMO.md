@@ -18,10 +18,10 @@ Expected: `"status": "ready"` with `mongo`, `redis`, and `chroma` all `"up"`.
 
 ## Demo Steps
 
-### 1. Sign In (`/login`)
-1. Open `http://localhost:3000`.
-2. Sign in with Firebase (Email/Password or Google).
-3. On first login, CampusOS automatically creates your profile in MongoDB (`GET /api/v1/me`).
+### 1. Landing Page & Sign In (`/`, `/login`, `/signup`, `/forgot-password`)
+1. Open `http://localhost:3000` to view the public **Landing Page** with the interactive Workspace preview, features, Upload/Ask/Revise steps, privacy summary, and FAQ.
+2. Click **Get started** (`/signup`) or **Log in** (`/login`) to sign in with Firebase (Email/Password or Google). Note popup-blocked redirect fallback, password strength indicator, non-enumerating password reset (`/forgot-password`), and the email verification banner.
+3. On first login, CampusOS automatically creates your profile in MongoDB (`GET /api/v1/me`) and routes you to **`/dashboard`**. (Signed-in users visiting `/` see **Go to dashboard**.)
 4. Optional: Open **Settings** (`/settings`) to confirm your **timezone** (e.g., `Asia/Kolkata`) and **attendance threshold** (default `75%`).
 
 ### 2. Add a Subject & Assignment (`/assignments`)

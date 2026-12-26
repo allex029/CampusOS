@@ -4,8 +4,17 @@ import { AppLayout } from '../layouts/AppLayout.jsx';
 import { ProtectedRoute } from './ProtectedRoute.jsx';
 import { PageLoader } from '../components/ui/StateViews.jsx';
 
+const LandingPage = lazy(() =>
+  import('../pages/LandingPage.jsx').then((m) => ({ default: m.LandingPage })),
+);
 const LoginPage = lazy(() =>
   import('../pages/LoginPage.jsx').then((m) => ({ default: m.LoginPage })),
+);
+const SignupPage = lazy(() =>
+  import('../pages/SignupPage.jsx').then((m) => ({ default: m.SignupPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../pages/ForgotPasswordPage.jsx').then((m) => ({ default: m.ForgotPasswordPage })),
 );
 const DashboardPage = lazy(() =>
   import('../pages/DashboardPage.jsx').then((m) => ({ default: m.DashboardPage })),
@@ -57,10 +66,34 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route
+        path="/"
+        element={
+          <Suspense fallback={<FullPageFallback />}>
+            <LandingPage />
+          </Suspense>
+        }
+      />
+      <Route
         path="/login"
         element={
           <Suspense fallback={<FullPageFallback />}>
             <LoginPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/signup"
+        element={
+          <Suspense fallback={<FullPageFallback />}>
+            <SignupPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={
+          <Suspense fallback={<FullPageFallback />}>
+            <ForgotPasswordPage />
           </Suspense>
         }
       />
@@ -71,7 +104,7 @@ export function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={withSuspense(<DashboardPage />)} />
+        <Route path="/dashboard" element={withSuspense(<DashboardPage />)} />
         <Route path="/notes-chat" element={withSuspense(<NotesChatPage />)} />
         <Route path="/mcqs" element={withSuspense(<McqsPage />)} />
         <Route path="/summaries" element={withSuspense(<SummariesPage />)} />

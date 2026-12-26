@@ -46,6 +46,24 @@ describe('auth and routing', () => {
     });
   });
 
+  it('renders public landing page at / when signed out and Go to dashboard when signed in', async () => {
+    const { unmount } = renderWithProviders(<AppRoutes />, {
+      route: '/',
+      authValue: { isAuthenticated: false, user: null, profile: null },
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: /one intelligent platform for your student life/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /get started/i }).length).toBeGreaterThanOrEqual(1);
+    unmount();
+
+    renderWithProviders(<AppRoutes />, { route: '/' });
+    expect(
+      await screen.findAllByRole('link', { name: /go to dashboard/i }),
+    ).not.toHaveLength(0);
+  });
+
   it('redirects unauthenticated users to /login', async () => {
     renderWithProviders(<AppRoutes />, {
       route: '/assignments',
@@ -77,9 +95,28 @@ describe('auth and routing', () => {
     });
   });
 
-  it('renders all 8 navigation routes, unread badge, skip link, and collapse toggle', async () => {
+  it('renders /signup and /forgot-password routes when signed out', async () => {
+    const { unmount } = renderWithProviders(<AppRoutes />, {
+      route: '/signup',
+      authValue: { isAuthenticated: false, user: null, profile: null },
+    });
+    expect(
+      await screen.findByRole('heading', { name: /create your account/i }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<AppRoutes />, {
+      route: '/forgot-password',
+      authValue: { isAuthenticated: false, user: null, profile: null },
+    });
+    expect(
+      await screen.findByRole('heading', { name: /reset your password/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders all 11 navigation routes, unread badge, skip link, and collapse toggle on /dashboard', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AppRoutes />, { route: '/' });
+    renderWithProviders(<AppRoutes />, { route: '/dashboard' });
 
     const nav = await screen.findByRole('navigation', { name: /main navigation/i });
     const expectedLabels = [

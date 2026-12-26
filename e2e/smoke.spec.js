@@ -160,7 +160,9 @@ test.describe('CampusOS Smoke Tests', () => {
     expect(typeof body.error.message).toBe('string');
   });
 
-  test('client loads cleanly and renders CampusOS login screen', async ({ page }) => {
+  test('landing page loads at /, auth pages render, and protected /dashboard redirects to /login', async ({
+    page,
+  }) => {
     const pageErrors = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -168,8 +170,25 @@ test.describe('CampusOS Smoke Tests', () => {
     expect(response?.status()).toBeLessThan(400);
 
     await expect(page).toHaveTitle(/CampusOS/i);
-    await expect(page.getByRole('heading', { name: /campusos|sign in|welcome/i }).first()).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /one intelligent platform for your student life/i }),
+    ).toBeVisible();
     await expect(page.locator('#root')).not.toBeEmpty();
+
+    // Verify public auth navigation
+    await page.getByRole('link', { name: /^log in$/i }).first().click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: /sign in to campusos/i })).toBeVisible();
+
+    await page.goto('/signup', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible();
+
+    await page.goto('/forgot-password', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /reset your password/i })).toBeVisible();
+
+    // Protected route redirects to /login when signed out
+    await page.goto('/dashboard', { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/login$/);
 
     expect(pageErrors).toEqual([]);
   });
