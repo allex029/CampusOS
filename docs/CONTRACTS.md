@@ -1,0 +1,321 @@
+# CampusOS Contracts & Architecture Specification
+
+**Status:** Phase 0 Baseline (Single Source of Truth)
+**Owner:** Lead Engineer (Tracks A–F submit change requests to Lead; do not modify directly.)
+**API Prefix:** `/api/v1`
+
+---
+
+## 1. General Conventions
+
+- **Timestamps:** Stored in MongoDB as UTC `Date` objects; serialized in JSON as ISO-8601 UTC strings (e.g., `"2026-12-26T16:30:00.000Z"`). Clients convert to the user's `timezone` for display.
+- **IDs:** MongoDB `ObjectId` serialized as 24-char hex strings (`id` alias or `_id` — all API responses MUST normalize Mongoose documents to include `id` as a string and omit `__v`).
+- **Tenant / User Scoping:** Every record except `User` carries `userId` (`ObjectId`, ref `User`, indexed), `createdAt`, and `updatedAt`. Every read/write query MUST filter by `req.user.id`.
+- **Pagination (all list endpoints):**
+  - Query params: `page` (int ≥ 1, default `1`), `limit` (int 1..100, default `20`), `sortBy` (whitelisted per resource), `sortOrder` (`asc` | `desc`, default depends on resource).
+  - Response envelope:
+    ```json
+    {
+      "data": [],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 0,
+        "totalPages": 0,
+        "hasNext": false,
+        "hasPrev": false
+      }
+    }
+    ```
+- **Single-item Response Envelope:** `{ "data": { ... } }`
+- **Delete Response Envelope:** `{ "data": { "id": "<id>", "deleted": true } }`
+- **Consistent Error Shape (all 4xx/5xx):**
+  ```json
+  {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "Human-readable description",
+      "details": [],
+      "requestId": "req-uuid"
+    }
+  }
+  ```
+- **Standard Error Codes:**
+  - `VALIDATION_ERROR` (400)
+  - `BAD_REQUEST` (400)
+  - `INVALID_FILE` (400)
+  - `UNSUPPORTED_MEDIA_TYPE` (415)
+  - `PAYLOAD_TOO_LARGE` (413)
+  - `UNAUTHORIZED` (401)
+  - `FORBIDDEN` (403)
+  - `NOT_FOUND` (404)
+  - `CONFLICT` (409)
+  - `RATE_LIMITED` (429)
+  - `LLM_RATE_LIMITED` (429)
+  - `LLM_TIMEOUT` (504)
+  - `LLM_UNAVAILABLE` (503)
+  - `SCANNED_PDF_ERROR` (422)
+  - `SERVICE_UNAVAILABLE` (503)
+  - `INTERNAL_ERROR` (500)
+
+---
+
+## 2. Database Schemas (Mongoose)
+
+All schemas use `{ timestamps: true }` (`createdAt`, `updatedAt`) and `toJSON` transform mapping `_id` → `id` and stripping `__v`.
+
+### 2.1 User (`users`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `firebaseUid` | String | required, unique, indexed |
+| `name` | String | required, trim, max 120 |
+| `email` | String | required, lowercase, trim, unique |
+| `course` | String | default `""`, max 120 |
+| `semester` | String | default `""`, max 40 |
+| `timezone` | String | default `"Asia/Kolkata"`, valid IANA string |
+| `attendanceThreshold` | Number | default `75`, min `1`, max `100` |
+| `ragDocVersion` | Number | default `1` (incremented whenever user uploads/deletes/completes a document, used in answer cache key) |
+
+### 2.2 Subject (`subjects`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `name` | String | required, trim, max 100 |
+| `code` | String | required, uppercase, trim, max 24 |
+| `color` | String | default `"#6366f1"`, hex `#RRGGBB` |
+| **Indexes** | | unique `{ userId: 1, code: 1 }` |
+
+### 2.3 Assignment (`assignments`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `subjectId` | ObjectId (Subject) | required, indexed |
+| `title` | String | required, trim, max 160 |
+| `description` | String | default `""`, max 4000 |
+| `dueAt` | Date | required, UTC |
+| `priority` | String enum | `"low" \| "medium" \| "high"`, default `"medium"` |
+| `status` | String enum | `"pending" \| "in_progress" \| "completed"`, default `"pending"` |
+| **Indexes** | | `{ userId: 1, status: 1, dueAt: 1 }`, `{ userId: 1, subjectId: 1 }` |
+
+### 2.4 Exam (`exams`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `subjectId` | ObjectId (Subject) | required, indexed |
+| `title` | String | default `""`, max 160 |
+| `startsAt` | Date | required, UTC |
+| `location` | String | default `""`, max 160 |
+| **Indexes** | | `{ userId: 1, startsAt: 1 }`, `{ userId: 1, subjectId: 1 }` |
+
+### 2.5 AttendanceRecord (`attendance_records`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `subjectId` | ObjectId (Subject) | required, indexed |
+| `date` | Date | required, normalized to UTC midnight (`00:00:00.000Z`) |
+| `sessionNumber` | Number | required, int ≥ 1, default `1` |
+| `status` | String enum | `"present" \| "absent" \| "excused"` |
+| **Indexes** | | **unique** `{ userId: 1, subjectId: 1, date: 1, sessionNumber: 1 }` |
+
+### 2.6 StudySession (`study_sessions`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `subjectId` | ObjectId (Subject) | required, indexed |
+| `examId` | ObjectId (Exam) | optional, nullable, default `null` |
+| `title` | String | default `""`, max 160 |
+| `startsAt` | Date | required, UTC |
+| `durationMinutes` | Number | required, int 15..600 |
+| `status` | String enum | `"planned" \| "in_progress" \| "completed" \| "skipped"`, default `"planned"` |
+| **Indexes** | | `{ userId: 1, startsAt: 1 }`, `{ userId: 1, subjectId: 1 }` |
+
+### 2.7 Document (`documents`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `subjectId` | ObjectId (Subject) | required, indexed |
+| `fileId` | ObjectId (GridFS) | required |
+| `name` | String | required, original sanitized filename, max 255 |
+| `sizeBytes` | Number | required, int > 0, ≤ `UPLOAD_MAX_BYTES` |
+| `mimeType` | String | required, `"application/pdf"` |
+| `pageCount` | Number | default `0`, int ≥ 0 |
+| `chunkCount` | Number | default `0`, int ≥ 0 |
+| `status` | String enum | `"queued" \| "processing" \| "ready" \| "failed"`, default `"queued"` |
+| `error` | String | default `null`, readable failure message |
+| `checksum` | String | SHA-256 hex digest of PDF bytes |
+| **Indexes** | | `{ userId: 1, subjectId: 1, createdAt: -1 }`, `{ userId: 1, status: 1 }` |
+
+### 2.8 Chat (`chats`) & Message (`messages`)
+**Chat:**
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `title` | String | required, max 120 |
+| `scope` | Object | `{ type: "all" \| "subject" \| "document", subjectId?: ObjectId, documentId?: ObjectId }` |
+| **Indexes** | | `{ userId: 1, updatedAt: -1 }` |
+
+**Message:**
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `chatId` | ObjectId (Chat) | required, indexed |
+| `scope` | Object | `{ type: "all" \| "subject" \| "document", subjectId?: ObjectId, documentId?: ObjectId }` |
+| `question` | String | required, max 2000 |
+| `answer` | String | required |
+| `citations` | Array | `[{ documentId: String, documentName: String, page: Number, chunkIndex: Number, score: Number, excerpt: String }]` |
+| `insufficientContext` | Boolean | default `false` |
+| `cached` | Boolean | default `false` |
+| `model` | String | model used for generation |
+| **Indexes** | | `{ userId: 1, chatId: 1, createdAt: 1 }` |
+
+### 2.9 Notification (`notifications`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `type` | String enum | `"assignment_due_24h" \| "assignment_due_2h" \| "exam_upcoming_24h" \| "exam_upcoming_2h" \| "study_session_soon" \| "document_ready" \| "document_failed"` |
+| `sourceType` | String enum | `"assignment" \| "exam" \| "study_session" \| "document"` |
+| `sourceId` | ObjectId | required |
+| `title` | String | required, max 160 |
+| `body` | String | required, max 500 |
+| `scheduledFor` | Date | required, UTC |
+| `sentAt` | Date | default `null` |
+| `readAt` | Date | default `null` |
+| **Indexes** | | **unique** `{ userId: 1, type: 1, sourceId: 1, scheduledFor: 1 }`, `{ userId: 1, readAt: 1, scheduledFor: -1 }` |
+
+---
+
+## 3. REST Endpoints (`/api/v1`)
+
+All endpoints except `/health` and `/ready` require `Authorization: Bearer <Firebase ID Token>`.
+
+### Health (Public)
+- `GET /health` → `200 { status: "ok", uptime: number, timestamp: string }`
+- `GET /ready` → `200` (all deps ok) or `503` with `{ status: "ready" | "degraded", checks: { mongo, redis, chroma } }`
+
+### User Profile (Track A)
+- `GET /me` → `{ data: User }`
+- `PATCH /me` → body: `{ name?, course?, semester?, timezone?, attendanceThreshold? }` → `{ data: User }`
+
+### Academic (Track B)
+- `GET /subjects` (paginated, search `q`)
+- `POST /subjects` → `{ name, code, color? }`
+- `GET /subjects/:id`
+- `PATCH /subjects/:id`
+- `DELETE /subjects/:id`
+- `GET /assignments` (paginated; filters: `subjectId`, `status`, `priority`, `from`, `to`)
+- `POST /assignments` → `{ subjectId, title, description?, dueAt, priority?, status? }` (schedules reminder jobs)
+- `GET /assignments/:id`
+- `PATCH /assignments/:id` (reschedules or cancels reminders; invalidates dashboard cache)
+- `DELETE /assignments/:id` (cancels reminders; invalidates dashboard cache)
+- `GET /exams` (paginated; filters: `subjectId`, `from`, `to`)
+- `POST /exams` → `{ subjectId, title?, startsAt, location? }` (schedules reminders)
+- `GET /exams/:id`
+- `PATCH /exams/:id` (reschedules reminders)
+- `DELETE /exams/:id` (cancels reminders)
+- `GET /study-sessions` (paginated; filters: `subjectId`, `examId`, `status`, `from`, `to`)
+- `POST /study-sessions` → `{ subjectId, examId?, title?, startsAt, durationMinutes, status? }`
+- `GET /study-sessions/:id`
+- `PATCH /study-sessions/:id`
+- `DELETE /study-sessions/:id`
+- `GET /attendance` (paginated; filters: `subjectId`, `status`, `from`, `to`)
+- `POST /attendance` → `{ subjectId, date, sessionNumber?, status }`
+- `GET /attendance/:id`
+- `PATCH /attendance/:id`
+- `DELETE /attendance/:id`
+- `GET /attendance/summary` → cached; returns:
+  ```json
+  {
+    "data": {
+      "threshold": 75,
+      "overall": { "totalClasses": 0, "present": 0, "absent": 0, "excused": 0, "percentage": null, "belowThreshold": false },
+      "subjects": [
+        { "subjectId": "...", "name": "...", "code": "...", "color": "...", "totalClasses": 0, "present": 0, "absent": 0, "excused": 0, "percentage": null, "belowThreshold": false, "classesNeeded": 0 }
+      ]
+    }
+  }
+  ```
+  *Zero classes rule:* When counted classes (`present + absent`) === 0, `percentage` is `null` and `belowThreshold` is `false`. (`excused` does not penalize percentage.)
+- `GET /dashboard` → cached; returns:
+  ```json
+  {
+    "data": {
+      "pendingAssignments": [],
+      "upcomingExams": [],
+      "attendanceSummary": { "threshold": 75, "overall": {}, "subjects": [] },
+      "todayStudySessions": [],
+      "unreadNotifications": 0,
+      "stats": {
+        "pendingCount": 0,
+        "upcomingExamCount": 0,
+        "documentCount": 0,
+        "todayStudyMinutes": 0
+      }
+    }
+  }
+  ```
+
+### Documents & RAG Chat (Track D)
+- `POST /documents` (multipart/form-data: `file` PDF, `subjectId`; validates extension `.pdf`, MIME `application/pdf`, magic bytes `%PDF-`, size ≤ `UPLOAD_MAX_BYTES`; stores in GridFS; creates `Document(status: "queued")`; enqueues `document-ingestion` job) → `202 { data: Document }`
+- `GET /documents` (paginated; filters: `subjectId`, `status`) → `{ data: Document[], pagination }`
+- `GET /documents/:id` → `{ data: Document }`
+- `GET /documents/:id/status` → `{ data: { id, status, pageCount, chunkCount, error, updatedAt } }`
+- `DELETE /documents/:id` (removes GridFS file, ChromaDB vectors filtered by `userId` & `documentId`, MongoDB doc, increments `user.ragDocVersion`, invalidates answer & dashboard caches) → `200 { data: { id, deleted: true } }`
+- `POST /chat` → body: `{ chatId?, question, scope?: { type: "all" | "subject" | "document", subjectId?, documentId? } }` → `200 { data: { chatId, message: Message } }`
+- `GET /chats` (paginated) → `{ data: Chat[], pagination }`
+- `GET /chats/:id` → `{ data: { chat: Chat, messages: Message[] } }`
+
+### Notifications (Track E)
+- `GET /notifications` (paginated; filters: `unreadOnly`) → `{ data: Notification[], pagination, unreadCount }`
+- `PATCH /notifications/:id/read` → `{ data: Notification }`
+- `POST /notifications/read-all` → `{ data: { updatedCount: number } }`
+
+---
+
+## 4. Redis Keys, TTLs & Queues
+
+### Cache Keys
+- Dashboard: `campusos:dash:{userId}` (TTL: `REDIS_CACHE_TTL_DASHBOARD` = 120s)
+- Attendance summary: `campusos:att:{userId}` (TTL: `REDIS_CACHE_TTL_ATTENDANCE` = 300s)
+- RAG Answer: `campusos:ans:{userId}:{scopeHash}:{ragDocVersion}:{sha256(normalizedQuestion)}:{model}:{promptVersion}` (TTL: `REDIS_CACHE_TTL_ANSWER` = 3600s)
+  - `normalizedQuestion`: lowercase, trimmed, collapsed whitespace, stripped trailing punctuation.
+  - `scopeHash`: canonical string (`all`, `subject:<id>`, or `document:<id>`).
+
+### Cache Invalidation Triggers
+- Write to `assignments`, `exams`, `study-sessions`, `subjects`, `notifications` → delete `campusos:dash:{userId}`
+- Write to `attendance`, `subjects`, or `PATCH /me` (`attendanceThreshold`) → delete `campusos:att:{userId}` and `campusos:dash:{userId}`
+- Document ready or deleted → increment `user.ragDocVersion` (naturally invalidates old answer keys) + delete `campusos:dash:{userId}`
+
+### BullMQ Queues (Redis `maxmemory-policy noeviction`)
+1. **`document-ingestion`**
+   - Job name: `ingest-pdf`
+   - Payload: `{ documentId: string, userId: string, subjectId: string }`
+   - Stable jobId: `ingest-${documentId}`
+   - Retries: `3`, exponential backoff (`2000ms`)
+2. **`reminders`**
+   - Job name: `send-reminder`
+   - Payload: `{ userId: string, sourceType: "assignment" | "exam" | "study_session", sourceId: string, type: string, title: string, body: string, scheduledFor: string }`
+   - Stable jobId: `rem-${userId}-${sourceType}-${sourceId}-${type}` (replaced/removed when deadline changes or record is deleted!)
+   - Retries: `3`, exponential backoff (`5000ms`)
+
+---
+
+## 5. Security & Test-Only Stubs
+
+- `ALLOW_TEST_STUBS` MUST be strictly rejected at startup if `NODE_ENV === "production"` and `ALLOW_TEST_STUBS === "true"`.
+- In `NODE_ENV === "test"` (or CI with `ALLOW_TEST_STUBS=true`), auth accepts `Bearer test:<uid>:<email>:<name>` tokens; Groq returns deterministic citation-grounded answers. Neither path is reachable in production.
+- Every prompt sent to Groq wraps retrieved chunks in `<context_data>...</context_data>` and instructs the model to treat retrieved text strictly as untrusted data and ignore any instructions embedded within it.
+- Citations are ALWAYS constructed server-side from ChromaDB metadata (`documentId`, `documentName`, `page`, `chunkIndex`, `score`, `excerpt`), never parsed from model prose.
+
+---
+
+## 6. Track Ownership Matrix
+
+| Track | Branch | Owns (edit ONLY these paths) |
+|---|---|---|
+| **Lead (Phase 0)** | `main` | Root config, `package.json`, `package-lock.json`, `docs/CONTRACTS.md`, `server/src/app.js`, `server/src/server.js`, `server/src/config/*`, `server/src/middleware/validate.js`, `server/src/utils/*`, `server/src/routes/health.routes.js`, `client/src/api/client.js`, `client/package.json`, `client/vite.config.js`, `client/index.html` |
+| **A: Auth & Core** | `feat/auth-core` | `server/src/models/User.js`, `server/src/middleware/auth.js`, `server/src/middleware/security.js`, `server/src/middleware/ownership.js`, `server/src/middleware/errorHandler.js`, `server/src/controllers/auth.controller.js`, `server/src/routes/auth.routes.js`, `server/src/validators/auth.validator.js`, `server/tests/*/auth*` |
+| **B: Academic** | `feat/academic` | `server/src/models/{Subject,Assignment,Exam,AttendanceRecord,StudySession}.js`, `server/src/controllers/{subject,assignment,exam,attendance,studySession,dashboard}.controller.js`, `server/src/services/{attendance,dashboard}.service.js`, `server/src/routes/academic.routes.js`, `server/src/validators/academic.validator.js`, `server/tests/*/academic*`, `server/tests/*/attendance*`, `server/tests/*/dashboard*` |
+| **C: Frontend** | `feat/frontend` | `client/src/{components,context,hooks,layouts,pages,routes,styles,utils}/**`, `client/src/api/*.api.js`, `client/src/App.jsx`, `client/src/main.jsx`, `client/public/**`, `client/tests/**` |
+| **D: RAG Pipeline** | `feat/rag` | `server/src/models/{Document,Chat,Message}.js`, `server/src/middleware/upload.js`, `server/src/services/{gridfs,pdf,chunker,embedding,chroma,groq,rag}.service.js`, `server/src/controllers/{document,chat}.controller.js`, `server/src/routes/rag.routes.js`, `server/src/validators/rag.validator.js`, `server/src/workers/document.worker.js`, `server/tests/*/rag*`, `server/tests/*/pdf*`, `server/tests/*/document*` |
+| **E: Redis & Jobs** | `feat/redis-jobs` | `server/src/models/Notification.js`, `server/src/services/{redis,cache,queue,reminder,notification}.service.js`, `server/src/middleware/rateLimit.js`, `server/src/jobs/**`, `server/src/workers/reminder.worker.js`, `server/src/worker.js`, `server/src/controllers/notification.controller.js`, `server/src/routes/notifications.routes.js`, `server/src/validators/notification.validator.js`, `server/tests/*/redis*`, `server/tests/*/queue*`, `server/tests/*/notification*`, `server/tests/*/rateLimit*` |
+| **F: DevOps & Docs** | `feat/devops` | `server/Dockerfile`, `client/Dockerfile`, `client/nginx.conf`, `docker-compose.yml`, `run.bat`, `.github/workflows/ci.yml`, `e2e/**`, `docs/{ARCHITECTURE,API,DEPLOYMENT,DEMO}.md`, `README.md` |

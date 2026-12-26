@@ -1,0 +1,96 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import crypto from 'node:crypto';
+import pinoHttp from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { applySecurityMiddleware } from './middleware/security.js';
+import { authenticate } from './middleware/auth.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { authRateLimiter } from './middleware/rateLimit.js';
+import healthRoutes from './routes/health.routes.js';
+import authRoutes from './routes/auth.routes.js';
+import academicRoutes from './routes/academic.routes.js';
+import ragRoutes from './routes/rag.routes.js';
+import notificationsRoutes from './routes/notifications.routes.js';
+
+const PROTECTED_PREFIXES = [
+  '/me',
+  '/subjects',
+  '/assignments',
+  '/exams',
+  '/study-sessions',
+  '/attendance',
+  '/dashboard',
+  '/documents',
+  '/chat',
+  '/chats',
+  '/notifications',
+];
+
+function isProtectedPath(path) {
+  return PROTECTED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    const reqId = req.headers['x-request-id'] || crypto.randomUUID();
+    req.id = String(reqId);
+    res.setHeader('x-request-id', req.id);
+    next();
+  });
+
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => req.id,
+      autoLogging: !env.isTest,
+    }),
+  );
+
+  if (typeof applySecurityMiddleware === 'function') {
+    applySecurityMiddleware(app);
+  } else {
+    app.use(helmet());
+    app.use(
+      cors({
+        origin: env.corsOrigins,
+        credentials: true,
+      }),
+    );
+  }
+
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+
+  // Public health endpoints
+  app.use('/api/v1', healthRoutes);
+
+  // Rate limit auth-related profile routes
+  app.use('/api/v1/me', authRateLimiter);
+
+  // Centrally enforce authentication on all protected API prefixes
+  app.use('/api/v1', (req, res, next) => {
+    if (!isProtectedPath(req.path)) return next();
+    return authenticate(req, res, next);
+  });
+
+  // Track-owned routers mounted under /api/v1
+  app.use('/api/v1', authRoutes);
+  app.use('/api/v1', academicRoutes);
+  app.use('/api/v1', ragRoutes);
+  app.use('/api/v1', notificationsRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+export default createApp;
