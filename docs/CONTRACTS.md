@@ -387,3 +387,30 @@ All stretch endpoints require `Authorization: Bearer <Firebase ID Token>`, enfor
 - `GET /flashcards` (paginated; filters: `documentId`, `dueOnly`) → `{ data: Flashcard[], pagination }`
 - `PATCH /flashcards/:id/review` → body: `{ confidence: "again" | "hard" | "good" | "easy" }` → `200 { data: Flashcard }` (increments `reviewCount`, sets `lastReviewedAt`, computes spaced `nextReviewAt`)
 - `DELETE /flashcards/:id` → `200 { data: { id, deleted: true } }`
+
+---
+
+## 8. Public Routes, Auth Flow & Security Policy
+
+### 8.1 Client Route Map
+| Route | Access | Component | Notes |
+|---|---|---|---|
+| `/` | Public | `LandingPage` (lazy) | Signed-out sees Log in / Get started; signed-in sees **"Go to dashboard"** → `/dashboard`. |
+| `/login` | Public | `LoginPage` (lazy) | Email/password + "Continue with Google" (popup with redirect fallback); links to `/signup` and `/forgot-password`. |
+| `/signup` | Public | `SignupPage` (lazy) | Name, email, password, confirm password, strength hint, "Continue with Google". Sends Firebase email verification on sign-up. |
+| `/forgot-password` | Public | `ForgotPasswordPage` (lazy) | Password reset email with **non-enumerating** success message (never reveals whether email is registered). |
+| `/dashboard` | Protected | `DashboardPage` (lazy) | Main workspace overview (moved from `/`). |
+| `/notes-chat`, `/mcqs`, `/summaries`, `/flashcards`, `/assignments`, `/exams`, `/attendance`, `/study-planner`, `/notifications`, `/settings` | Protected | Workspace pages (lazy) | Unauthenticated redirects to `/login` with `state.from`; returns user to requested route after login. |
+
+### 8.2 Auth Flow & Account Rules
+- **Passwords:** Handled exclusively by Firebase Auth; NEVER sent to the Express API or stored in MongoDB.
+- **Session persistence:** Firebase Auth default browser persistence (`browserLocalPersistence`); `onAuthStateChanged` restores session on refresh.
+- **Logout:** Calls Firebase `signOut`, clears API token provider, clears React Query cache (`queryClient.clear()`), and resets profile state.
+- **Google popup fallback:** Uses `signInWithPopup`; on `auth/popup-blocked` automatically falls back to `signInWithRedirect` and handles `getRedirectResult` on load.
+- **Same email across Google & password:** Firebase Console is expected to link same-email providers. On the server (`auth.js`), if `User.findOneAndUpdate({ firebaseUid })` hits a `11000` duplicate-key error on `email`, the server checks `decoded.email_verified === true` before updating `firebaseUid` on the existing user record (preventing pre-hijacking via unverified email claims while guaranteeing no duplicate user records).
+- **Email verification:** Non-blocking dismissible banner in `AppLayout` when `user.emailVerified === false`, with a "Resend verification email" action and refresh check.
+- **Non-enumeration:** Login failures show generic `"Invalid email or password. Please try again."`; forgot-password always shows a generic `"If an account exists for that email, a reset link has been sent."`.
+
+### 8.3 Strict Client CSP & COOP (`client/nginx.conf`)
+- `Cross-Origin-Opener-Policy: same-origin-allow-popups` (required for Firebase Google sign-in popup).
+- `Content-Security-Policy` allows ONLY `'self'` plus required Firebase/Google Auth origins (`apis.google.com`, `accounts.google.com`, `www.gstatic.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `www.googleapis.com`, `firebaseinstallations.googleapis.com`, `firebase.googleapis.com`, `*.firebaseapp.com`, `lh3.googleusercontent.com`). No wildcard `*`.
