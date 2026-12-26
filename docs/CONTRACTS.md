@@ -319,3 +319,71 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
 | **D: RAG Pipeline** | `feat/rag` | `server/src/models/{Document,Chat,Message}.js`, `server/src/middleware/upload.js`, `server/src/services/{gridfs,pdf,chunker,embedding,chroma,groq,rag}.service.js`, `server/src/controllers/{document,chat}.controller.js`, `server/src/routes/rag.routes.js`, `server/src/validators/rag.validator.js`, `server/src/workers/document.worker.js`, `server/tests/*/rag*`, `server/tests/*/pdf*`, `server/tests/*/document*` |
 | **E: Redis & Jobs** | `feat/redis-jobs` | `server/src/models/Notification.js`, `server/src/services/{redis,cache,queue,reminder,notification}.service.js`, `server/src/middleware/rateLimit.js`, `server/src/jobs/**`, `server/src/workers/reminder.worker.js`, `server/src/worker.js`, `server/src/controllers/notification.controller.js`, `server/src/routes/notifications.routes.js`, `server/src/validators/notification.validator.js`, `server/tests/*/redis*`, `server/tests/*/queue*`, `server/tests/*/notification*`, `server/tests/*/rateLimit*` |
 | **F: DevOps & Docs** | `feat/devops` | `server/Dockerfile`, `client/Dockerfile`, `client/nginx.conf`, `docker-compose.yml`, `run.bat`, `.github/workflows/ci.yml`, `e2e/**`, `docs/{ARCHITECTURE,API,DEPLOYMENT,DEMO}.md`, `README.md` |
+
+---
+
+## 7. Stretch Features Specification (Study Tools)
+
+All stretch endpoints require `Authorization: Bearer <Firebase ID Token>`, enforce `req.user.id` ownership on both source `documentId` and saved records, apply `chatRateLimiter` on LLM generation routes, treat PDF text strictly as untrusted `<context_data>`, and validate LLM JSON output with Zod (bounded retry: up to 1 retry on malformed JSON before returning `503 LLM_UNAVAILABLE` or `422`). In `env.stubsEnabled` mode (`NODE_ENV !== 'production'`), deterministic JSON fixtures grounded in document text are returned.
+
+### 7.1 MCQ Sets (`mcq_sets`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `documentId` | ObjectId (Document) | required, indexed |
+| `documentName` | String | required |
+| `title` | String | required, max 160 |
+| `questions` | Array | `[{ question: String, options: [String] (len 4), correctIndex: Number (0..3), explanation: String, page: Number (≥1) }]` |
+| `model` | String | model used for generation |
+| `attempts` | Array | `[{ answers: [Number], score: Number, total: Number, submittedAt: Date }]` |
+| **Indexes** | | `{ userId: 1, documentId: 1, createdAt: -1 }` |
+
+**Endpoints (`/api/v1`):**
+- `POST /mcqs/generate` (rate limited) → body: `{ documentId, count?: int 3..15 (default 5) }` → `201 { data: McqSet }` (source `page` MUST come from retrieved/extracted PDF page metadata!)
+- `GET /mcqs` (paginated; filter: `documentId`) → `{ data: McqSet[], pagination }`
+- `GET /mcqs/:id` → `{ data: McqSet }`
+- `POST /mcqs/:id/score` → body: `{ answers: int[] (0..3 or -1 skipped) }` → `200 { data: { mcqSetId, score, total, percentage, results: [{ index, selectedIndex, correctIndex, isCorrect, page, explanation }], attempt } }`
+- `DELETE /mcqs/:id` → `200 { data: { id, deleted: true } }`
+
+### 7.2 Document Summaries (`document_summaries`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `documentId` | ObjectId (Document) | required, indexed |
+| `documentName` | String | required |
+| `scope` | String enum | `"whole" \| "range"` |
+| `startPage` | Number | required, int ≥ 1 |
+| `endPage` | Number | required, int ≥ `startPage` |
+| `summary` | String | required (synthesized markdown/plain text) |
+| `keyPoints` | [String] | concise bullet list |
+| `chunkCount` | Number | number of map chunks processed |
+| `model` | String | model used |
+| **Indexes** | | `{ userId: 1, documentId: 1, createdAt: -1 }` |
+
+**Endpoints (`/api/v1`):**
+- `POST /summaries/generate` (rate limited) → body: `{ documentId, scope?: "whole" | "range" (default "whole"), startPage?: int ≥ 1, endPage?: int ≥ startPage }` → `201 { data: DocumentSummary }`
+  - *Chunking rule:* Respects Groq free-tier TPM (`8,000` TPM on `openai/gpt-oss-20b`). Processes page-bounded text in batches (~2,500 chars/chunk max) with bounded map-reduce synthesis when multiple batches are needed.
+- `GET /summaries` (paginated; filter: `documentId`) → `{ data: DocumentSummary[], pagination }`
+- `GET /summaries/:id` → `{ data: DocumentSummary }`
+- `DELETE /summaries/:id` → `200 { data: { id, deleted: true } }`
+
+### 7.3 Flashcards (`flashcards`)
+| Field | Type | Constraints / Notes |
+|---|---|---|
+| `userId` | ObjectId (User) | required, indexed |
+| `documentId` | ObjectId (Document) | required, indexed |
+| `documentName` | String | required |
+| `front` | String | required, trim, max 400 |
+| `back` | String | required, trim, max 1200 |
+| `page` | Number | required, int ≥ 1 (sourced from PDF page metadata) |
+| `reviewCount` | Number | default `0`, int ≥ 0 |
+| `lastConfidence` | String enum | `"again" \| "hard" \| "good" \| "easy" \| null`, default `null` |
+| `lastReviewedAt` | Date | default `null` |
+| `nextReviewAt` | Date | default `null` |
+| **Indexes** | | `{ userId: 1, documentId: 1, createdAt: -1 }`, `{ userId: 1, nextReviewAt: 1 }` |
+
+**Endpoints (`/api/v1`):**
+- `POST /flashcards/generate` (rate limited) → body: `{ documentId, count?: int 3..20 (default 8) }` → `201 { data: Flashcard[] }` (saves generated cards for the user)
+- `GET /flashcards` (paginated; filters: `documentId`, `dueOnly`) → `{ data: Flashcard[], pagination }`
+- `PATCH /flashcards/:id/review` → body: `{ confidence: "again" | "hard" | "good" | "easy" }` → `200 { data: Flashcard }` (increments `reviewCount`, sets `lastReviewedAt`, computes spaced `nextReviewAt`)
+- `DELETE /flashcards/:id` → `200 { data: { id, deleted: true } }`
