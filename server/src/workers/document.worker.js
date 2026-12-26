@@ -29,7 +29,7 @@ export function startDocumentWorker(connection, options = {}) {
     },
     {
       connection,
-      concurrency: options.concurrency ?? 2,
+      concurrency: options.concurrency ?? 1,
     },
   );
 

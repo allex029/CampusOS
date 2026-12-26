@@ -37,6 +37,7 @@ const envSchema = z.object({
   GROQ_TIMEOUT_MS: z.coerce.number().int().positive().default(25000),
   GROQ_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   EMBEDDING_MODEL: z.string().default('Xenova/all-MiniLM-L6-v2'),
+  EMBEDDING_BATCH_SIZE: z.coerce.number().int().min(1).max(64).default(8),
   RAG_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
   RAG_SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.3),
   RAG_CHUNK_MAX_CHARS: z.coerce.number().int().min(200).max(4000).default(1200),

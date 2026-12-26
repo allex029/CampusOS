@@ -101,9 +101,85 @@ jobs:
             ghcr.io/gitleaks/gitleaks:v8.24.2 \
             detect --source=/repo --redact --no-banner --verbose
 
+  live-integration:
+    name: Server Live Integration (Mongo, Redis, Chroma)
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd="mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=15s
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping | grep -q PONG"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      chroma:
+        image: chromadb/chroma:1.5.0
+        env:
+          ANONYMIZED_TELEMETRY: "FALSE"
+          IS_PERSISTENT: "FALSE"
+        ports:
+          - 8000:8000
+        options: >-
+          --health-cmd="bash -c 'cat < /dev/null > /dev/tcp/localhost/8000'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=15s
+    defaults:
+      run:
+        working-directory: server
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: "1"
+      NODE_ENV: test
+      RUN_LIVE_TESTS: "true"
+      MONGO_URI: mongodb://127.0.0.1:27017/campusos_live_ci
+      MONGO_DB_NAME: campusos_live_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      CHROMA_URL: http://127.0.0.1:8000
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Wait for ChromaDB HTTP heartbeat
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/v2/heartbeat >/dev/null 2>&1; then
+              echo "ChromaDB ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ERROR: ChromaDB did not become ready"
+          exit 1
+
+      - name: Run live integration tests
+        run: npx vitest run tests/integration/live
+
   docker:
     name: Docker Stack & E2E Smoke
-    needs: [server, client, secrets]
+    needs: [server, client, secrets, live-integration]
     runs-on: ubuntu-latest
     env:
       NODE_ENV: test

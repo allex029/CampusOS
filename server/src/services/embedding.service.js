@@ -73,7 +73,7 @@ function tensorToVectors(output, expectedCount) {
   throw new Error('Unexpected embedding tensor output shape.');
 }
 
-export async function embedTexts(texts = []) {
+export async function embedTexts(texts = [], { batchSize = env.EMBEDDING_BATCH_SIZE ?? 8 } = {}) {
   if (!Array.isArray(texts)) {
     throw new TypeError('embedTexts expects an array of strings.');
   }
@@ -88,12 +88,21 @@ export async function embedTexts(texts = []) {
   }
 
   const model = await getExtractor();
-  const output = await model(cleanTexts, {
-    pooling: 'mean',
-    normalize: true,
-  });
+  const safeBatchSize = Math.max(1, Number.parseInt(batchSize, 10) || 8);
+  const allVectors = [];
 
-  return tensorToVectors(output, cleanTexts.length);
+  // Process in bounded batches so peak native ONNX RSS stays well below 512 MB
+  // (empirically 1,748 MB unbatched vs 332 MB at batchSize=8 on a 10 MB PDF).
+  for (let i = 0; i < cleanTexts.length; i += safeBatchSize) {
+    const batch = cleanTexts.slice(i, i + safeBatchSize);
+    const output = await model(batch, {
+      pooling: 'mean',
+      normalize: true,
+    });
+    allVectors.push(...tensorToVectors(output, batch.length));
+  }
+
+  return allVectors;
 }
 
 export async function embedQuery(text) {

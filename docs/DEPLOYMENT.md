@@ -12,8 +12,8 @@ Local Docker Compose runs 6 containers (`client`, `server`, `worker`, `mongo`, `
 | **Client** (`client/`) | Vercel (Hobby) | Personal/non-commercial use only; 100 GB/mo bandwidth; 1M edge requests/mo; 100 deploys/day; 1 concurrent build | Set `VITE_API_BASE_URL` to your backend URL (or configure Vercel rewrite). |
 | **API + Worker** (`server/`) | Render Free Web Service | **512 MB RAM**, 750 free instance hours/mo, **spins down after 15 minutes of inactivity** (30–60s cold start) | Set `EMBEDDED_WORKER=true` since there is no free background worker service. See embedding memory caveat below. |
 | **Database** (`mongo`) | MongoDB Atlas M0 | **512 MB storage** (data + indexes), **~100 ops/sec**, **auto-pauses after 30 days of inactivity** | No automated snapshots/backups on M0; resume manually from Atlas UI if paused. |
-| **Cache & Queue** (`redis`) | Upstash Redis Free *or* Redis Cloud Free | Upstash: **500,000 commands/mo** free (250 MB). Redis Cloud: **30 MB RAM**, 100 ops/sec | **Important BullMQ warning below.** |
-| **Vector DB** (`chroma`) | Chroma Cloud Starter *or* Atlas Vector Search | Chroma Cloud Starter: **$0 base + $5 free monthly credits**, 5M records/collection, max 10 concurrent reads/writes | Render free disk is ephemeral—self-hosted Chroma on Render will lose vectors on restart. |
+| **Cache & Queue** (`redis`) | Redis Cloud Free (recommended) *or* Upstash Redis Free | Redis Cloud: **30 MB fixed RAM**, 100 ops/sec, $0 forever, no card, **deletes after 14 days of zero activity**. Upstash: **500,000 commands/mo** free (250 MB). | **BullMQ polling exhausts Upstash in ~1.5 days 24/7 (measured 227 cmds/min idle).** See Section 2.1. |
+| **Vector DB** (`chroma`) | Chroma Cloud Starter *or* Atlas Vector Search | Chroma Cloud Starter: **$0 base + $5 one-time non-expiring credit** (not monthly), 5M records/collection, max 10 concurrent reads/writes | Render free disk is ephemeral—self-hosted Chroma on Render loses 100% of vectors on restart. |
 | **Embeddings** | Local `all-MiniLM-L6-v2` (`q8`) *or* external API | Runs in-process via `@huggingface/transformers` | **512 MB RAM caveat below.** |
 | **LLM** | Groq Free Tier | Per-model org limits (see Section 3) | Keep answers concise and rely on Redis answer caching. |
 | **Auth** | Firebase Authentication | Spark free tier covers email/password & Google sign-in | Add deployed client domain to Firebase Authorized Domains. |
@@ -23,23 +23,24 @@ Local Docker Compose runs 6 containers (`client`, `server`, `worker`, `mongo`, `
 ## 2. Critical Free-Tier Caveats
 
 ### 2.1 BullMQ Polling vs. Upstash Free (500k commands/month)
-BullMQ continuously polls Redis (`XREADGROUP`, `EVALSHA`, `ZRANGEBYSCORE`, etc.) even when queues are idle. An always-on worker can exhaust **Upstash's 500,000 free monthly commands in just a few days**.
-- **Alternatives:**
-  1. Use **Redis Cloud Free (30 MB)** for low-volume personal demos (no per-command billing, but watch the 30 MB cap and 100 ops/sec limit—prune completed/failed jobs aggressively!).
-  2. Disable continuous idle polling or upgrade to a fixed-price Redis plan if running 24/7.
-  3. On Render Free, when the service sleeps after 15 minutes of inactivity, BullMQ stops polling until woken—which reduces commands during idle hours, at the cost of delayed reminders firing only after wake-up.
+Measured empirically against `redis:7.4-alpine` (`docs/RESOURCE_REPORT.md`):
+- **Idle:** **227 commands/min** (`3.78 cmds/s`, `13,620/hr` across 2 BullMQ queues).
+- **24/7 idle monthly total:** **9,806,400 commands/mo** — exhausts Upstash's 500k cap in **1.53 days**.
+- **Even 4 h/day active:** **1,634,400 commands/mo** (327% of cap).
+- **Recommended free option:** **Redis Cloud Free (30 MB fixed, $0 forever, no card, 100 ops/sec)** as a drop-in `REDIS_URL` (keep job retention bounded; note 14-day zero-activity deletion policy).
 
 ### 2.2 Local `all-MiniLM-L6-v2` Memory in 512 MB RAM
-Loading Node.js, Express, Mongoose, `pdfjs-dist`, BullMQ workers, and the quantized `Xenova/all-MiniLM-L6-v2` ONNX model together inside **512 MB RAM** (Render Free) risks **OOM crashes** during PDF ingestion spikes.
-- **Options:**
-  - Keep `EMBEDDED_WORKER=true` with low concurrency and small PDFs only, or monitor RSS closely.
-  - **Free/low-cost alternative:** Offload embeddings to an external API—note that **Hugging Face Inference Providers no longer grants automated monthly free inference credits** on unfunded free accounts as of late 2026 (HF PRO is $9/mo with $2 credits, or pay-as-you-go). Alternatively, self-host on a VPS/Oracle Always Free VM with more RAM, or use a free-tier embedding provider that fits your budget.
+Measured empirically on a **9.80 MB, 100-page PDF (313 chunks)** inside `node:22-bookworm-slim` (`docs/RESOURCE_REPORT.md`):
+- **Unbatched `embedTexts()`:** **1,747.95 MB peak RSS** → **OOMKilled (exit 137)** under `--memory=512m`.
+- **Batched `EMBEDDING_BATCH_SIZE=8` (now default!) + `concurrency=1`:** **332.30 MB peak RSS** (`291.92 MB` combined API+Worker container test — **passes 512 MB with ~140 MB headroom**) and **31% faster** (`2.36s` vs `3.45s`).
+- `pdfjs-dist` extraction alone is NOT the bottleneck (205 MB peak RSS even on a 2,800-page dense text PDF).
+- Note: Hugging Face Inference Providers no longer grants automated monthly free inference credits on unfunded free accounts as of late 2026.
 
 ### 2.3 Ephemeral Disk for ChromaDB
-Render Free web services use ephemeral filesystems—any local ChromaDB storage is wiped on restart or redeploy.
-- **Alternatives:**
-  - **Chroma Cloud Starter** (`$0/mo` with `$5` monthly free credits).
-  - **MongoDB Atlas Vector Search** (avoids running a separate vector service by storing embeddings alongside your Atlas M0 data, subject to the 512 MB M0 storage ceiling).
+Render Free web services use ephemeral filesystems—verified empirically that recreating Chroma without a persistent volume drops vectors from `count: 1` → `count: 0` (100% loss). With Docker named volume `chroma_data`, all 50 × 384-dim test vectors survived both restart and container recreate.
+- **Free cloud alternatives behind `chroma.service.js`:**
+  - **Chroma Cloud Starter** (`$0/mo` base + `$5` **one-time** non-expiring credit).
+  - **MongoDB Atlas M0 Vector Search** (512 MB shared storage, max 3 vector/search indexes, $0 ongoing).
 
 ---
 
