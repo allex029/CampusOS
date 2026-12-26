@@ -157,10 +157,11 @@ async function verifyToken(token) {
     uid: String(decoded.uid).trim(),
     email,
     name,
+    emailVerified: decoded.email_verified === true,
   };
 }
 
-async function upsertUser({ uid, email, name }) {
+async function upsertUser({ uid, email, name, emailVerified = false }) {
   try {
     return await User.findOneAndUpdate(
       { firebaseUid: uid },
@@ -183,10 +184,32 @@ async function upsertUser({ uid, email, name }) {
       },
     );
   } catch (err) {
-    // Handle concurrent first-request upsert race on unique firebaseUid index.
+    // Handle concurrent first-request upsert race on unique firebaseUid index,
+    // or link an existing verified-email account across auth providers (e.g. Google <-> password).
     if (err?.code === 11000) {
-      const existing = await User.findOne({ firebaseUid: uid });
-      if (existing) return existing;
+      const existingByUid = await User.findOne({ firebaseUid: uid });
+      if (existingByUid) return existingByUid;
+
+      const isEmailDuplicate =
+        Boolean(err?.keyPattern?.email) ||
+        Boolean(err?.keyValue?.email) ||
+        /dup key.*email/i.test(String(err?.message || '')) ||
+        /index:\s*email/i.test(String(err?.message || ''));
+
+      if (isEmailDuplicate) {
+        if (emailVerified === true) {
+          const linked = await User.findOneAndUpdate(
+            { email },
+            { $set: { firebaseUid: uid } },
+            { returnDocument: 'after' },
+          );
+          if (linked) return linked;
+        } else {
+          throw Errors.conflict(
+            'An account with this email already exists. Please verify your email or sign in with your original provider.',
+          );
+        }
+      }
     }
     throw err;
   }
