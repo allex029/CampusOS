@@ -27,7 +27,11 @@ async function getExtractor() {
   if (extractor) return extractor;
   if (!extractorPromise) {
     extractorPromise = (async () => {
-      const { pipeline } = await import('@huggingface/transformers');
+      const { pipeline, env: transformersEnv } = await import('@huggingface/transformers');
+      const cacheDir = process.env.TRANSFORMERS_CACHE || process.env.HF_HOME;
+      if (cacheDir) {
+        transformersEnv.cacheDir = cacheDir;
+      }
       const instance = await pipeline('feature-extraction', env.EMBEDDING_MODEL, {
         dtype: 'q8',
       });
