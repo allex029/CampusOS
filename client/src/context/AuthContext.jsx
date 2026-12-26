@@ -4,6 +4,10 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signOut,
   updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
@@ -15,6 +19,9 @@ import { DEFAULT_TIMEZONE, resolveTimezone } from '../utils/date.js';
 
 export const AuthContext = createContext(null);
 
+export const PASSWORD_RESET_SUCCESS_MESSAGE =
+  'If an account exists for that email, a reset link has been sent.';
+
 function friendlyFirebaseError(error) {
   const code = error?.code || '';
   switch (code) {
@@ -23,19 +30,23 @@ function friendlyFirebaseError(error) {
     case 'auth/user-not-found':
       return 'Invalid email or password. Please try again.';
     case 'auth/email-already-in-use':
-      return 'An account with this email already exists.';
+      return 'An account with this email already exists. Try signing in or resetting your password.';
     case 'auth/weak-password':
-      return 'Password should be at least 6 characters.';
+      return 'Password is too weak. Use at least 8 characters with uppercase, lowercase, numbers, and symbols.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/popup-closed-by-user':
-      return 'Sign-in popup was closed before finishing.';
+      return 'Sign-in popup was closed before finishing. Please try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in popup is already open. Please finish or close it and try again.';
     case 'auth/popup-blocked':
-      return 'Sign-in popup was blocked by your browser. Please allow popups for this site.';
+      return 'Sign-in popup was blocked by your browser. Redirecting to Google sign-in...';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method. Please sign in with your original provider.';
     case 'auth/network-request-failed':
-      return 'Network error while contacting authentication service.';
+      return 'Network error while contacting authentication service. Please check your connection and try again.';
     case 'auth/too-many-requests':
-      return 'Too many failed attempts. Please wait a moment and try again.';
+      return 'Too many attempts. Please wait a moment and try again.';
     default:
       return error?.message || 'Authentication failed. Please try again.';
   }
@@ -44,10 +55,12 @@ function friendlyFirebaseError(error) {
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState(null);
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState(null);
+  const [authError, setAuthError] = useState(null);
 
   const loadProfile = useCallback(async (user) => {
     if (!user) {
@@ -78,9 +91,28 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
+    let active = true;
+
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (!active || !result?.user) return;
+        setAuthError(null);
+        setFirebaseUser(result.user);
+        setEmailVerified(Boolean(result.user.emailVerified));
+        setTokenProvider(async () => result.user.getIdToken());
+        await loadProfile(result.user);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(friendlyFirebaseError(err));
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
       setFirebaseUser(user);
+      setEmailVerified(Boolean(user?.emailVerified));
       if (user) {
+        setAuthError(null);
         setTokenProvider(async () => user.getIdToken());
         await loadProfile(user);
       } else {
@@ -89,10 +121,15 @@ export function AuthProvider({ children }) {
         setProfileError(null);
         queryClient.clear();
       }
-      setAuthReady(true);
+      if (active) {
+        setAuthReady(true);
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [loadProfile, queryClient]);
 
   const signInWithEmail = useCallback(async (email, password) => {
@@ -100,8 +137,10 @@ export function AuthProvider({ children }) {
     if (!auth) {
       throw new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.');
     }
+    setAuthError(null);
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      setEmailVerified(Boolean(cred.user?.emailVerified));
       return cred.user;
     } catch (err) {
       throw new Error(friendlyFirebaseError(err), { cause: err });
@@ -114,12 +153,20 @@ export function AuthProvider({ children }) {
       if (!auth) {
         throw new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.');
       }
+      setAuthError(null);
       try {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         if (name?.trim()) {
           await updateFirebaseProfile(cred.user, { displayName: name.trim() });
         }
+        // Non-fatal: do not block account creation if verification email send is rate-limited.
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // User can resend verification email from the in-app banner.
+        }
         setTokenProvider(async () => cred.user.getIdToken(true));
+        setEmailVerified(Boolean(cred.user?.emailVerified));
         await loadProfile(cred.user);
         return cred.user;
       } catch (err) {
@@ -134,13 +181,83 @@ export function AuthProvider({ children }) {
     if (!auth) {
       throw new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.');
     }
+    setAuthError(null);
+    const provider = getGoogleProvider();
     try {
-      const cred = await signInWithPopup(auth, getGoogleProvider());
+      const cred = await signInWithPopup(auth, provider);
+      setEmailVerified(Boolean(cred.user?.emailVerified));
       return cred.user;
     } catch (err) {
+      if (err?.code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, provider);
+          return null;
+        } catch (redirectErr) {
+          throw new Error(friendlyFirebaseError(redirectErr), { cause: redirectErr });
+        }
+      }
       throw new Error(friendlyFirebaseError(err), { cause: err });
     }
   }, []);
+
+  const sendPasswordReset = useCallback(async (email) => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      throw new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.');
+    }
+    const trimmed = String(email || '').trim();
+    if (!trimmed) {
+      throw new Error('Please enter a valid email address.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, trimmed);
+      return { sent: true, message: PASSWORD_RESET_SUCCESS_MESSAGE };
+    } catch (err) {
+      // Non-enumerating: never reveal whether an email address is registered.
+      if (err?.code === 'auth/user-not-found') {
+        return { sent: true, message: PASSWORD_RESET_SUCCESS_MESSAGE };
+      }
+      throw new Error(friendlyFirebaseError(err), { cause: err });
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    const targetUser = firebaseUser || auth?.currentUser;
+    if (!targetUser) {
+      throw new Error('You must be signed in to resend a verification email.');
+    }
+    try {
+      await sendEmailVerification(targetUser);
+      return { sent: true };
+    } catch (err) {
+      throw new Error(friendlyFirebaseError(err), { cause: err });
+    }
+  }, [firebaseUser]);
+
+  const reloadAuthUser = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    const targetUser = firebaseUser || auth?.currentUser;
+    if (!targetUser) {
+      return null;
+    }
+    try {
+      const wasVerified = emailVerified;
+      await targetUser.reload();
+      const refreshed = auth?.currentUser || targetUser;
+      const nowVerified = Boolean(refreshed.emailVerified);
+      setFirebaseUser(refreshed);
+      setEmailVerified(nowVerified);
+      if (nowVerified && !wasVerified) {
+        await refreshed.getIdToken(true);
+        setTokenProvider(async () => refreshed.getIdToken());
+        await loadProfile(refreshed);
+      }
+      return refreshed;
+    } catch (err) {
+      throw new Error(friendlyFirebaseError(err), { cause: err });
+    }
+  }, [emailVerified, firebaseUser, loadProfile]);
 
   const logout = useCallback(async () => {
     const auth = getFirebaseAuth();
@@ -149,10 +266,16 @@ export function AuthProvider({ children }) {
     }
     setTokenProvider(async () => null);
     setFirebaseUser(null);
+    setEmailVerified(false);
     setProfile(null);
     setProfileError(null);
+    setAuthError(null);
     queryClient.clear();
   }, [queryClient]);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
 
   const refreshProfile = useCallback(() => loadProfile(firebaseUser), [firebaseUser, loadProfile]);
 
@@ -168,6 +291,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user: firebaseUser,
+      emailVerified,
       profile,
       timezone,
       attendanceThreshold,
@@ -176,24 +300,35 @@ export function AuthProvider({ children }) {
       loading: !authReady || (Boolean(firebaseUser) && profileLoading && !profile),
       profileLoading,
       profileError,
+      authError,
+      clearAuthError,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
+      sendPasswordReset,
+      resendVerificationEmail,
+      reloadAuthUser,
       logout,
       refreshProfile,
       updateProfileState,
     }),
     [
       firebaseUser,
+      emailVerified,
       profile,
       timezone,
       attendanceThreshold,
       authReady,
       profileLoading,
       profileError,
+      authError,
+      clearAuthError,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
+      sendPasswordReset,
+      resendVerificationEmail,
+      reloadAuthUser,
       logout,
       refreshProfile,
       updateProfileState,

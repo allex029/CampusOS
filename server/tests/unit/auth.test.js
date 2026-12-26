@@ -318,6 +318,121 @@ describe('auth middleware', () => {
     expect(req.user.id).toBe(String(id));
   });
 
+  it('atomically links existing account on email 11000 duplicate key when email_verified is true', async () => {
+    env.FIREBASE_PROJECT_ID = 'demo-project';
+    env.FIREBASE_CLIENT_EMAIL = 'svc@demo-project.iam.gserviceaccount.com';
+    env.FIREBASE_PRIVATE_KEY = 'line1\\nline2';
+
+    firebaseMocks.verifyIdToken.mockResolvedValue({
+      uid: 'google-uid-new',
+      email: 'verified@example.com',
+      name: 'Verified Student',
+      email_verified: true,
+    });
+
+    const id = new mongoose.Types.ObjectId();
+    const linkedDoc = {
+      _id: id,
+      firebaseUid: 'google-uid-new',
+      email: 'verified@example.com',
+      name: 'Verified Student',
+      course: 'B.Tech',
+      semester: '4',
+      timezone: 'Asia/Kolkata',
+      attendanceThreshold: 75,
+      ragDocVersion: 1,
+    };
+
+    const dupEmailErr = Object.assign(new Error('E11000 duplicate key error index: email_1'), {
+      code: 11000,
+      keyPattern: { email: 1 },
+      keyValue: { email: 'verified@example.com' },
+    });
+
+    const updateSpy = vi
+      .spyOn(User, 'findOneAndUpdate')
+      .mockRejectedValueOnce(dupEmailErr)
+      .mockResolvedValueOnce(linkedDoc);
+    vi.spyOn(User, 'findOne').mockResolvedValue(null);
+
+    const req = { headers: { authorization: 'Bearer google.verified.jwt' } };
+    const next = vi.fn();
+    await authenticate(req, {}, next);
+
+    expect(updateSpy).toHaveBeenNthCalledWith(
+      2,
+      { email: 'verified@example.com' },
+      { $set: { firebaseUid: 'google-uid-new' } },
+      { returnDocument: 'after' },
+    );
+    expect(next).toHaveBeenCalledWith();
+    expect(req.user.id).toBe(String(id));
+    expect(req.user.firebaseUid).toBe('google-uid-new');
+    expect(req.user.course).toBe('B.Tech');
+  });
+
+  it('rejects email 11000 duplicate key with 409 CONFLICT when email_verified is false', async () => {
+    env.FIREBASE_PROJECT_ID = 'demo-project';
+    env.FIREBASE_CLIENT_EMAIL = 'svc@demo-project.iam.gserviceaccount.com';
+    env.FIREBASE_PRIVATE_KEY = 'line1\\nline2';
+
+    firebaseMocks.verifyIdToken.mockResolvedValue({
+      uid: 'unverified-uid',
+      email: 'victim@example.com',
+      name: 'Unverified',
+      email_verified: false,
+    });
+
+    const dupEmailErr = Object.assign(
+      new Error('E11000 duplicate key error collection: campusos.users index: email_1 dup key'),
+      { code: 11000 },
+    );
+
+    const updateSpy = vi.spyOn(User, 'findOneAndUpdate').mockRejectedValueOnce(dupEmailErr);
+    vi.spyOn(User, 'findOne').mockResolvedValue(null);
+
+    const req = { headers: { authorization: 'Bearer unverified.jwt' } };
+    const next = vi.fn();
+    await authenticate(req, {}, next);
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const err = next.mock.calls[0][0];
+    expect(err).toBeInstanceOf(AppError);
+    expect(err.statusCode).toBe(409);
+    expect(err.code).toBe('CONFLICT');
+    expect(err.message).toMatch(/already exists/i);
+    expect(err.message).toMatch(/verify your email/i);
+  });
+
+  it('rejects email 11000 duplicate key when email_verified claim is missing', async () => {
+    env.FIREBASE_PROJECT_ID = 'demo-project';
+    env.FIREBASE_CLIENT_EMAIL = 'svc@demo-project.iam.gserviceaccount.com';
+    env.FIREBASE_PRIVATE_KEY = 'line1\\nline2';
+
+    firebaseMocks.verifyIdToken.mockResolvedValue({
+      uid: 'no-claim-uid',
+      email: 'victim2@example.com',
+      name: 'No Claim',
+    });
+
+    const dupEmailErr = Object.assign(new Error('E11000 dup email'), {
+      code: 11000,
+      keyPattern: { email: 1 },
+    });
+
+    const updateSpy = vi.spyOn(User, 'findOneAndUpdate').mockRejectedValueOnce(dupEmailErr);
+    vi.spyOn(User, 'findOne').mockResolvedValue(null);
+
+    const req = { headers: { authorization: 'Bearer noclaim.jwt' } };
+    const next = vi.fn();
+    await authenticate(req, {}, next);
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(409);
+    expect(err.code).toBe('CONFLICT');
+  });
+
   it('lazy-inits Firebase Admin from individual env vars and normalizes escaped newlines', async () => {
     env.FIREBASE_PROJECT_ID = 'demo-project';
     env.FIREBASE_CLIENT_EMAIL = 'svc@demo-project.iam.gserviceaccount.com';
