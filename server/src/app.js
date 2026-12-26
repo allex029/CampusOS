@@ -14,6 +14,9 @@ import authRoutes from './routes/auth.routes.js';
 import academicRoutes from './routes/academic.routes.js';
 import ragRoutes from './routes/rag.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
+import mcqRoutes from './routes/mcq.routes.js';
+import summaryRoutes from './routes/summary.routes.js';
+import flashcardRoutes from './routes/flashcard.routes.js';
 
 const PROTECTED_PREFIXES = [
   '/me',
@@ -27,6 +30,9 @@ const PROTECTED_PREFIXES = [
   '/chat',
   '/chats',
   '/notifications',
+  '/mcqs',
+  '/summaries',
+  '/flashcards',
 ];
 
 function isProtectedPath(path) {
@@ -86,6 +92,9 @@ export function createApp() {
   app.use('/api/v1', academicRoutes);
   app.use('/api/v1', ragRoutes);
   app.use('/api/v1', notificationsRoutes);
+  app.use('/api/v1', mcqRoutes);
+  app.use('/api/v1', summaryRoutes);
+  app.use('/api/v1', flashcardRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

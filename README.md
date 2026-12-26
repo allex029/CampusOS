@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/shubhranshumohanty2005-art/CampusOS/actions/workflows/ci.yml/badge.svg)](https://github.com/shubhranshumohanty2005-art/CampusOS/actions/workflows/ci.yml)
 
-CampusOS is a full-stack AI student productivity platform that combines academic planning (subjects, assignments, exams, attendance tracking, study planner, and reminders) with citation-grounded RAG Q&A over your uploaded PDF lecture notes.
+CampusOS is a full-stack AI student productivity platform that combines academic planning (subjects, assignments, exams, attendance tracking, study planner, and reminders) with citation-grounded RAG Q&A and study tools (MCQ quizzes, chunked summaries, and spaced-review flashcards) over your uploaded PDF lecture notes.
 
 ## Architecture Summary
 
@@ -97,3 +97,5 @@ E2E_BASE_URL=http://localhost:3000 E2E_API_URL=http://localhost:5000/api/v1 E2E_
 - [Deployment Guide (Free-Tier Limits)](docs/DEPLOYMENT.md)
 - [Demo Walkthrough](docs/DEMO.md)
 - [Contracts & Baseline Spec](docs/CONTRACTS.md)
+- [Live E2E Verification Report](docs/LIVE_E2E_REPORT.md)
+- [Resource & Free-Tier Benchmark Report](docs/RESOURCE_REPORT.md)

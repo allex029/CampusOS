@@ -85,6 +85,9 @@ describe('auth and routing', () => {
     const expectedLabels = [
       'Dashboard',
       'My Notes & AI Chat',
+      'MCQ Quiz',
+      'Summaries',
+      'Flashcards',
       'Assignments',
       'Exam Timetable',
       'Attendance',

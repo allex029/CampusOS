@@ -31,6 +31,15 @@ const NotificationsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('../pages/SettingsPage.jsx').then((m) => ({ default: m.SettingsPage })),
 );
+const McqsPage = lazy(() =>
+  import('../pages/McqsPage.jsx').then((m) => ({ default: m.McqsPage })),
+);
+const SummariesPage = lazy(() =>
+  import('../pages/SummariesPage.jsx').then((m) => ({ default: m.SummariesPage })),
+);
+const FlashcardsPage = lazy(() =>
+  import('../pages/FlashcardsPage.jsx').then((m) => ({ default: m.FlashcardsPage })),
+);
 
 function FullPageFallback() {
   return (
@@ -64,6 +73,9 @@ export function AppRoutes() {
       >
         <Route path="/" element={withSuspense(<DashboardPage />)} />
         <Route path="/notes-chat" element={withSuspense(<NotesChatPage />)} />
+        <Route path="/mcqs" element={withSuspense(<McqsPage />)} />
+        <Route path="/summaries" element={withSuspense(<SummariesPage />)} />
+        <Route path="/flashcards" element={withSuspense(<FlashcardsPage />)} />
         <Route path="/assignments" element={withSuspense(<AssignmentsPage />)} />
         <Route path="/exams" element={withSuspense(<ExamsPage />)} />
         <Route path="/attendance" element={withSuspense(<AttendancePage />)} />

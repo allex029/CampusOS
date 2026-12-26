@@ -54,7 +54,12 @@ Expected: `"status": "ready"` with `mongo`, `redis`, and `chroma` all `"up"`.
 2. Show the scheduled/delivered reminder notification (e.g., for the assignment or study session you created).
 3. Filter by **Unread**, click **Mark as read**, or click **Mark all read**.
 
-### 7. Optional: Reset Demo State
+### 7. AI Study Tools (`/mcqs`, `/summaries`, `/flashcards`)
+1. **MCQ Quiz (`/mcqs`):** Pick your ready PDF and question count (3–15), generate questions, answer them, submit to view score percentage, explanations, and source page badges.
+2. **Summaries (`/summaries`):** Summarize the whole document or a specific page range (processed in chunked batches to stay within Groq free-tier TPM limits) and view extracted key points.
+3. **Flashcards (`/flashcards`):** Generate flashcards grounded in PDF pages, filter **Due only**, flip cards with Space/Enter or click, and rate `Again` / `Hard` / `Good` / `Easy` for spaced review scheduling.
+
+### 8. Optional: Reset Demo State
 To wipe all demo data and volumes afterwards:
 ```powershell
 run.bat reset

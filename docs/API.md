@@ -227,3 +227,25 @@ Query parameters: `page` (int >= 1, default `1`), `limit` (int `1..100`, default
 | `GET` | `/notifications` | Paginated; filter `unreadOnly=true`. Response includes top-level `unreadCount`. |
 | `PATCH` | `/notifications/:id/read` | Marks one notification as read. |
 | `POST` | `/notifications/read-all` | Marks all unread notifications as read; returns `{ data: { updatedCount } }`. |
+
+---
+
+## 7. AI Study Tools (MCQs, Summaries, Flashcards)
+
+All endpoints require authentication, enforce `req.user.id` ownership (`404` on mismatch), apply `chatRateLimiter` on generation routes, treat PDF text strictly as untrusted `<context_data>`, and validate LLM JSON output with Zod (bounded max 1 retry).
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/mcqs/generate` | Body: `{ documentId, count?: 3..15 }`. Returns `201 { data: McqSet }`. Source `page` grounded in PDF pages. |
+| `GET` | `/mcqs` | Paginated; filter `documentId`. |
+| `GET` | `/mcqs/:id` | Single MCQ set. |
+| `POST` | `/mcqs/:id/score` | Body: `{ answers: int[] }`. Appends attempt, returns score/percentage + per-question `isCorrect`, `page`, `explanation`. |
+| `DELETE` | `/mcqs/:id` | Deletes MCQ set. |
+| `POST` | `/summaries/generate` | Body: `{ documentId, scope?: "whole" \| "range", startPage?, endPage? }`. Chunked map-reduce (~2,500 chars/batch, max 6 batches). Returns `201 { data: DocumentSummary }`. |
+| `GET` | `/summaries` | Paginated; filter `documentId`. |
+| `GET` | `/summaries/:id` | Single summary. |
+| `DELETE` | `/summaries/:id` | Deletes summary. |
+| `POST` | `/flashcards/generate` | Body: `{ documentId, count?: 3..20 }`. Saves cards grounded in PDF pages. Returns `201 { data: Flashcard[] }`. |
+| `GET` | `/flashcards` | Paginated; filters: `documentId`, `dueOnly=true`. |
+| `PATCH` | `/flashcards/:id/review` | Body: `{ confidence: "again" \| "hard" \| "good" \| "easy" }`. Updates spaced `nextReviewAt`. |
+| `DELETE` | `/flashcards/:id` | Deletes flashcard. |
