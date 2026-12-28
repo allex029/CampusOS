@@ -231,13 +231,21 @@ export async function enqueueDocumentIngestion({ documentId, userId, subjectId }
   );
 }
 
-export async function enqueueSummaryJob({ summaryJobId, userId, documentId, delayMs = 0 }) {
+export async function enqueueSummaryJob({
+  summaryJobId,
+  userId,
+  documentId,
+  delayMs = 0,
+  resumeAttempt = 0,
+}) {
   const sjId = extractId(summaryJobId);
   const uid = extractId(userId);
   const docId = extractId(documentId);
   if (!sjId || !uid || !docId) return null;
 
-  const jobId = buildSummaryJobId(sjId);
+  // Use a unique jobId per resume attempt so scheduling a delayed resume from inside
+  // the currently active BullMQ tick is never silently skipped by upsertJob.
+  const jobId = buildSummaryJobId(sjId, resumeAttempt);
   const safeDelay = Math.max(0, Math.round(Number(delayMs) || 0));
   return upsertJob(
     QUEUE_NAMES.DOCUMENT_SUMMARIES,
@@ -246,6 +254,7 @@ export async function enqueueSummaryJob({ summaryJobId, userId, documentId, dela
       summaryJobId: sjId,
       userId: uid,
       documentId: docId,
+      resumeAttempt,
     },
     {
       ...DEFAULT_JOB_OPTIONS.documentSummaries,
@@ -255,8 +264,13 @@ export async function enqueueSummaryJob({ summaryJobId, userId, documentId, dela
   );
 }
 
-export async function cancelSummaryJob(summaryJobId) {
+export async function cancelSummaryJob(summaryJobId, resumeAttempt = 0) {
   const sjId = extractId(summaryJobId);
   if (!sjId) return false;
-  return removeJobById(QUEUE_NAMES.DOCUMENT_SUMMARIES, buildSummaryJobId(sjId));
+  let removedAny = false;
+  for (let a = 0; a <= Math.max(0, Number(resumeAttempt) || 0); a += 1) {
+    const removed = await removeJobById(QUEUE_NAMES.DOCUMENT_SUMMARIES, buildSummaryJobId(sjId, a));
+    if (removed) removedAny = true;
+  }
+  return removedAny;
 }

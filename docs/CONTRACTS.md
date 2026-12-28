@@ -285,7 +285,7 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
   - `scopeHash`: canonical string (`all`, `subject:<id>`, or `document:<id>`).
   - `promptVersion`: default `"v2"` (structured notes JSON + general-knowledge fallback).
   - `answerMode`: `"fb-on"` when `useGeneralFallback` is `true`, `"fb-off"` when `false`.
-- Document Summary: `campusos:sum:{userId}:{docVersion}:{startPage}-{endPage}:{model}:{promptVersion}` (TTL: `REDIS_CACHE_TTL_SUMMARY` = 86400s)
+- Document Summary: `campusos:sum:{userId}:{docVersion}:{startPage}-{endPage}:{provider}:{model}:{promptVersion}` (TTL: `REDIS_CACHE_TTL_SUMMARY` = 86400s)
 
 ### Cache Invalidation Triggers
 - Write to `assignments`, `exams`, `study-sessions`, `subjects`, `notifications` → delete `campusos:dash:{userId}`
@@ -305,9 +305,9 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
    - Retries: `3`, exponential backoff (`5000ms`)
 3. **`document-summaries`**
    - Job name: `summarize-pdf`
-   - Payload: `{ summaryJobId: string, userId: string, documentId: string }`
-   - Stable jobId: `summary-${summaryJobId}`
-   - Retries: `1` (resumable pacing & 429/daily-quota pause handled in job state via `summary_jobs`)
+   - Payload: `{ summaryJobId: string, userId: string, documentId: string, resumeAttempt: number }`
+   - Stable jobId: `sum-${summaryJobId}` (initial) / `sum-${summaryJobId}-r${resumeAttempt}` (auto-resumes so active ticks never block delayed scheduling)
+   - Retries: `1` (resumable pacing, `retry-after`, auto-resume sweep, and `402`/`403` handling live in `summary_jobs` + `summaryProvider.service.js`)
 
 ---
 

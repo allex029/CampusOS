@@ -213,6 +213,47 @@ export async function reconcileGroqTokens({
   ]);
 }
 
+function nvidiaMinuteKey(model, date = new Date()) {
+  const stamp = `${date.getUTCFullYear()}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}`;
+  return `campusos:nvidia:${model}:min:${stamp}:req`;
+}
+
+/**
+ * Separate Redis-backed RPM limiter for NVIDIA NIM API (completely isolated from Groq quotas).
+ */
+export async function reserveNvidiaBudget({
+  model = env.NVIDIA_MODEL,
+  rpmLimit = env.NVIDIA_RPM_LIMIT,
+  now = Date.now(),
+} = {}) {
+  const redis = getReadyRedis();
+  const key = nvidiaMinuteKey(model, new Date(now));
+  const maxRpm = Math.max(1, Number(rpmLimit) || env.NVIDIA_RPM_LIMIT || 30);
+  const current = await readCounter(redis, key);
+
+  if (current + 1 > maxRpm) {
+    const resumeAt = nextMinuteMs(now) + 1500;
+    return {
+      allowed: false,
+      reason: 'minute',
+      retryAfterMs: Math.max(1000, resumeAt - now),
+      resumeAt: new Date(resumeAt),
+    };
+  }
+
+  await incrCounter(redis, key, 1, 120);
+  return {
+    allowed: true,
+    reason: null,
+    retryAfterMs: 0,
+    resumeAt: null,
+  };
+}
+
 export function __resetGroqLimiterForTest() {
+  memoryBuckets.clear();
+}
+
+export function __resetNvidiaLimiterForTest() {
   memoryBuckets.clear();
 }

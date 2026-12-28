@@ -63,8 +63,9 @@ export function buildIngestionJobId(documentId) {
   return `ingest-${String(documentId)}`;
 }
 
-export function buildSummaryJobId(summaryJobId) {
-  return `sum-${String(summaryJobId)}`;
+export function buildSummaryJobId(summaryJobId, resumeAttempt = 0) {
+  const attempt = Number.isInteger(resumeAttempt) && resumeAttempt > 0 ? resumeAttempt : 0;
+  return attempt > 0 ? `sum-${String(summaryJobId)}-r${attempt}` : `sum-${String(summaryJobId)}`;
 }
 
 export function buildReminderJobId({ userId, sourceType, sourceId, type }) {

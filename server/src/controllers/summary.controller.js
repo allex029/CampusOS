@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { DocumentSummary } from '../models/DocumentSummary.js';
 import { SummaryJob } from '../models/SummaryJob.js';
 import { Errors } from '../utils/AppError.js';
@@ -10,7 +11,7 @@ export async function generateDocumentSummary(req, res, next) {
     const userId = String(req.user.id ?? req.user._id);
     const { documentId, scope, startPage, endPage } = req.body;
 
-    const { job, summary, cached } = await createSummaryJob({
+    const { job, summary, cached, deduplicated } = await createSummaryJob({
       userId,
       documentId,
       scope,
@@ -20,10 +21,11 @@ export async function generateDocumentSummary(req, res, next) {
     });
 
     const jobJson = job.toJSON();
-    return res.status(202).json({
+    return res.status(deduplicated ? 200 : 202).json({
       data: {
         ...jobJson,
         cached: Boolean(cached),
+        deduplicated: Boolean(deduplicated),
         ...(summary ? { summary: summary.toJSON() } : {}),
       },
     });
@@ -104,7 +106,7 @@ export async function cancelSummaryJobHandler(req, res, next) {
       await job.save();
     }
 
-    await cancelSummaryJob(String(job._id));
+    await cancelSummaryJob(String(job._id), job.resumeAttempt || 0);
 
     return res.status(200).json({ data: job.toJSON() });
   } catch (err) {
@@ -127,12 +129,14 @@ export async function retrySummaryJobHandler(req, res, next) {
     job.status = 'queued';
     job.error = null;
     job.resumeAt = null;
+    job.resumeAttempt = (job.resumeAttempt || 0) + 1;
     await job.save();
 
     const enqueued = await enqueueSummaryJob({
       summaryJobId: String(job._id),
       userId,
       documentId: String(job.documentId),
+      resumeAttempt: job.resumeAttempt,
     });
     if (!enqueued) {
       job.status = 'failed';
@@ -141,7 +145,12 @@ export async function retrySummaryJobHandler(req, res, next) {
       throw Errors.serviceUnavailable('Summary queue is temporarily unavailable.');
     }
 
-    return res.status(202).json({ data: job.toJSON() });
+    return res.status(202).json({
+      data: {
+        ...job.toJSON(),
+        activeProvider: env.SUMMARY_PROVIDER,
+      },
+    });
   } catch (err) {
     return next(err);
   }

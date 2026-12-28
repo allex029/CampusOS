@@ -79,6 +79,7 @@ describe('SummariesPage', () => {
     expect(screen.getAllByText('Page range').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Pages covered: 2-5 of 12')).toBeInTheDocument();
     expect(screen.getByText(/pages with no extractable text/i)).toHaveTextContent('4');
+    expect(screen.getByText(/document text is sent to nvidia api for summarization/i)).toBeInTheDocument();
     expect(screen.getByText('3 batches')).toBeInTheDocument();
     expect(screen.getByText('4 calls · 2400 tokens')).toBeInTheDocument();
     expect(screen.getByText('Avoids external fragmentation.')).toBeInTheDocument();
@@ -128,6 +129,7 @@ describe('SummariesPage', () => {
       '40',
     );
     expect(screen.getByText(/daily groq quota reached/i)).toBeInTheDocument();
+    expect(screen.getByText(/will resume automatically at/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^cancel$/i }));
     await waitFor(() => {

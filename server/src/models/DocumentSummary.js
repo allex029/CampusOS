@@ -70,6 +70,11 @@ const documentSummarySchema = new mongoose.Schema(
         message: 'chunkCount must be an integer',
       },
     },
+    provider: {
+      type: String,
+      enum: ['nvidia', 'groq'],
+      default: 'nvidia',
+    },
     model: {
       type: String,
       required: true,

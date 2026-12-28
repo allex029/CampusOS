@@ -85,10 +85,20 @@ const summaryJobSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    provider: {
+      type: String,
+      enum: ['nvidia', 'groq'],
+      default: 'nvidia',
+    },
     model: {
       type: String,
       required: true,
       default: '',
+    },
+    resumeAttempt: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     promptVersion: {
       type: String,
@@ -193,6 +203,16 @@ const summaryJobSchema = new mongoose.Schema(
 
 summaryJobSchema.index({ userId: 1, documentId: 1, createdAt: -1 });
 summaryJobSchema.index({ userId: 1, status: 1, updatedAt: -1 });
+summaryJobSchema.index({ status: 1, resumeAt: 1 });
+// Prevent duplicate active jobs for the same user, document, version, and page range
+summaryJobSchema.index(
+  { userId: 1, documentId: 1, docVersion: 1, startPage: 1, endPage: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ['queued', 'processing', 'paused'] } },
+    name: 'unique_active_summary_job',
+  },
+);
 
 export const SummaryJob =
   mongoose.models.SummaryJob || mongoose.model('SummaryJob', summaryJobSchema);

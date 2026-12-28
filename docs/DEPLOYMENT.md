@@ -15,7 +15,8 @@ Local Docker Compose runs 6 containers (`client`, `server`, `worker`, `mongo`, `
 | **Cache & Queue** (`redis`) | Redis Cloud Free (recommended) *or* Upstash Redis Free | Redis Cloud: **30 MB fixed RAM**, 100 ops/sec, $0 forever, no card, **deletes after 14 days of zero activity**. Upstash: **500,000 commands/mo** free (250 MB). | **BullMQ polling exhausts Upstash in ~1.5 days 24/7 (measured 227 cmds/min idle).** See Section 2.1. |
 | **Vector DB** (`chroma`) | Chroma Cloud Starter *or* Atlas Vector Search | Chroma Cloud Starter: **$0 base + $5 one-time non-expiring credit** (not monthly), 5M records/collection, max 10 concurrent reads/writes | Render free disk is ephemeral—self-hosted Chroma on Render loses 100% of vectors on restart. |
 | **Embeddings** | Local `all-MiniLM-L6-v2` (`q8`) *or* external API | Runs in-process via `@huggingface/transformers` | **512 MB RAM caveat below.** |
-| **LLM** | Groq Free Tier | Per-model org limits (see Section 3) | Keep answers concise and rely on Redis answer caching. |
+| **LLM (Chat, MCQs, Flashcards)** | Groq Free Tier | Per-model org limits (see Section 3) | Keep answers concise and rely on Redis answer caching. |
+| **LLM (Document Summaries)** | NVIDIA NIM Free Serverless API (`https://integrate.api.nvidia.com/v1`) | ~40 RPM (dynamic, no fixed credit wallet; no card required) | **Dev/prototyping terms only** (see Section 3.1). Optional `SUMMARY_FALLBACK=groq`. |
 | **Auth** | Firebase Authentication | Spark free tier covers email/password & Google sign-in | Add deployed client domain to Firebase Authorized Domains. |
 
 ---
@@ -55,6 +56,15 @@ Groq enforces limits **per model, per organization** (all API keys under an acco
 | `qwen/qwen3.8-27b` | 10 | 100 | 8,000 | 200,000 |
 
 > Some older accounts may see legacy quotas (e.g., 30 RPM / 1,000 RPD). Always check **Groq Console → Limits** for your exact organization quota. Exceeding a threshold returns HTTP `429`, which CampusOS maps to `LLM_RATE_LIMITED`.
+
+### 3.1 NVIDIA API Free Tier (Document Summaries Only)
+CampusOS routes background **Document Summaries** to NVIDIA's OpenAI-compatible endpoint (`https://integrate.api.nvidia.com/v1`) with its own separate RPM limiter (`NVIDIA_RPM_LIMIT`, default `30`), leaving Groq free-tier quota reserved for Chat, MCQs, and Flashcards.
+
+- **Default Model (verified against live `/v1/models` catalog):** `nvidia/nemotron-3.5-lightning-30b-a3b` (supports `response_format: { type: "json_schema" }`).
+- **No credit card required:** Free NVIDIA Developer Program signup provides serverless API access without a card. Legacy fixed trial credit wallets (e.g., 1,000 credits) have been replaced by dynamic rate limits (~**40 RPM**, varying by model and traffic; no free-tier increases).
+- **Terms of Use:** The free hosted `integrate.api.nvidia.com` endpoints are strictly for **development, testing, evaluation, and personal prototyping** — **not** commercial/public production apps. For production, move to paid partner endpoints or self-hosted NVIDIA NIM containers.
+- **Env variables:** `SUMMARY_PROVIDER=nvidia`, `NVIDIA_API_KEY` (keep secret in `.env`), `NVIDIA_BASE_URL`, `NVIDIA_MODEL`, `NVIDIA_RPM_LIMIT=30`, `NVIDIA_CONCURRENCY=2`, `NVIDIA_TIMEOUT_MS=45000`, `SUMMARY_FALLBACK=none` (set `groq` to explicitly allow falling back to Groq).
+- **Exhausted credits / access denied (`402`/`403`):** Reported clearly without silent fallback unless `SUMMARY_FALLBACK=groq`.
 
 ---
 

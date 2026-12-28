@@ -1,10 +1,16 @@
 import { Worker } from 'bullmq';
+import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { JOB_NAMES, QUEUE_NAMES } from '../jobs/constants.js';
 import { enqueueSummaryJob } from '../services/reminder.service.js';
-import { processSummaryJob } from '../services/summary.service.js';
+import { processSummaryJob, sweepPausedSummaryJobs } from '../services/summary.service.js';
+
+const SWEEP_INTERVAL_MS = 30_000;
 
 export function startSummaryWorker(connection, options = {}) {
+  const defaultConcurrency =
+    env.SUMMARY_PROVIDER === 'nvidia' ? env.NVIDIA_CONCURRENCY || 2 : 1;
+
   const worker = new Worker(
     QUEUE_NAMES.DOCUMENT_SUMMARIES,
     async (job) => {
@@ -24,12 +30,13 @@ export function startSummaryWorker(connection, options = {}) {
         summaryJobId,
         userId,
         documentId,
-        scheduleResume: async (delayMs) => {
+        scheduleResume: async (delayMs, resumeAttempt) => {
           await enqueueSummaryJob({
             summaryJobId,
             userId,
             documentId,
             delayMs,
+            resumeAttempt,
           });
         },
       });
@@ -38,9 +45,25 @@ export function startSummaryWorker(connection, options = {}) {
     },
     {
       connection,
-      concurrency: options.concurrency ?? 1,
+      concurrency: options.concurrency ?? defaultConcurrency,
     },
   );
+
+  // Auto-resume overdue paused jobs on worker startup and periodically (survives restarts!)
+  const runSweep = () => {
+    sweepPausedSummaryJobs({ enqueueFn: enqueueSummaryJob }).catch((err) =>
+      logger.warn({ err }, 'Paused summary job sweep failed'),
+    );
+  };
+  runSweep();
+  const sweepTimer = setInterval(runSweep, options.sweepIntervalMs ?? SWEEP_INTERVAL_MS);
+  if (typeof sweepTimer.unref === 'function') sweepTimer.unref();
+
+  const originalClose = worker.close.bind(worker);
+  worker.close = async (...args) => {
+    clearInterval(sweepTimer);
+    return originalClose(...args);
+  };
 
   worker.on('completed', (job) => {
     logger.info({ jobId: job?.id, summaryJobId: job?.data?.summaryJobId }, 'Summary job tick completed');

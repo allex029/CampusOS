@@ -241,13 +241,13 @@ All endpoints require authentication, enforce `req.user.id` ownership (`404` on 
 | `GET` | `/mcqs/:id` | Single MCQ set. |
 | `POST` | `/mcqs/:id/score` | Body: `{ answers: int[] }`. Appends attempt, returns score/percentage + per-question `isCorrect`, `page`, `explanation`. |
 | `DELETE` | `/mcqs/:id` | Deletes MCQ set. |
-| `POST` | `/summaries/generate` | Body: `{ documentId, scope?: "whole" \| "range", startPage?, endPage? }`. Queues an uncapped, token-aware, resumable BullMQ background job (`document-summaries`) with hierarchical map-reduce and shared Redis Groq pacing. Returns `202 { data: SummaryJob }` (with `jobId`). Returns cached completed result immediately on cache hit. |
+| `POST` | `/summaries/generate` | Body: `{ documentId, scope?: "whole" \| "range", startPage?, endPage? }`. Queues an uncapped, token-aware, resumable BullMQ background job (`document-summaries`) using `SUMMARY_PROVIDER` (`nvidia` default via `https://integrate.api.nvidia.com/v1`, optional fallback to Groq ONLY when `SUMMARY_FALLBACK=groq`). Deduplicates active jobs for the same user/document/version/page range (`200` with `deduplicated: true`). Returns `202 { data: SummaryJob }` for newly queued or cache-hit jobs (`campusos:sum:{userId}:{docVersion}:{startPage}-{endPage}:{provider}:{model}:{promptVersion}`). |
 | `GET` | `/summaries/jobs` | Paginated list of user's summary jobs; filters: `documentId`, `status`. |
-| `GET` | `/summaries/jobs/:jobId` | Job status/progress (`completedBatches`, `totalBatches`, `estimatedRemainingSeconds`, `resumeAt`, `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`; includes `summary` only when `completed`). |
+| `GET` | `/summaries/jobs/:jobId` | Job status/progress (`provider`, `model`, `completedBatches`, `totalBatches`, `estimatedRemainingSeconds`, `resumeAt`, `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`; includes `summary` only when `completed`). Paused jobs auto-resume at `resumeAt`, including after worker restarts. |
 | `POST` | `/summaries/jobs/:jobId/cancel` | Cancels an active/paused job and stops further LLM calls. |
-| `POST` | `/summaries/jobs/:jobId/retry` | Resumes a paused/failed/cancelled job from its last finished batch. |
+| `POST` | `/summaries/jobs/:jobId/retry` | Manually resumes a paused/failed/cancelled job from its last finished batch or reduce step. |
 | `GET` | `/summaries` | Paginated; filter `documentId`. |
-| `GET` | `/summaries/:id` | Single summary (includes `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`). |
+| `GET` | `/summaries/:id` | Single summary (includes `provider`, `model`, `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`). |
 | `DELETE` | `/summaries/:id` | Deletes summary. |
 | `POST` | `/flashcards/generate` | Body: `{ documentId, count?: 3..20 }`. Saves cards grounded in PDF pages. Returns `201 { data: Flashcard[] }`. |
 | `GET` | `/flashcards` | Paginated; filters: `documentId`, `dueOnly=true`. |

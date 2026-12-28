@@ -28,8 +28,16 @@ export function buildAttendanceKey(userId) {
   return `campusos:att:${String(userId)}`;
 }
 
-export function buildSummaryKey({ userId, docVersion, startPage, endPage, model, promptVersion }) {
-  return `campusos:sum:${String(userId)}:${String(docVersion || '1')}:${startPage}-${endPage}:${model}:${promptVersion}`;
+export function buildSummaryKey({
+  userId,
+  docVersion,
+  startPage,
+  endPage,
+  provider = 'nvidia',
+  model,
+  promptVersion,
+}) {
+  return `campusos:sum:${String(userId)}:${String(docVersion || '1')}:${startPage}-${endPage}:${String(provider)}:${model}:${promptVersion}`;
 }
 
 export function buildAnswerKey({

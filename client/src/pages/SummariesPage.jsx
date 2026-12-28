@@ -247,7 +247,9 @@ export function SummariesPage() {
 
     try {
       const createdJob = await generateSummary.mutateAsync(payload);
-      if (createdJob?.status === 'completed' && createdJob?.summaryId) {
+      if (createdJob?.deduplicated) {
+        toast.success('A summary job for this document and page range is already running.');
+      } else if (createdJob?.status === 'completed' && createdJob?.summaryId) {
         setLastGeneratedId(createdJob.summaryId);
         toast.success(
           createdJob.cached ? 'Loaded cached summary.' : 'Summary generated and saved.',
@@ -471,10 +473,16 @@ export function SummariesPage() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-slate-400">
-                  Runs in the background — you can leave this page and we&apos;ll notify you when
-                  ready.
-                </p>
+                <div className="space-y-0.5 text-xs text-slate-400">
+                  <p>
+                    Runs in the background — you can leave this page and we&apos;ll notify you when
+                    ready.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Privacy notice: document text is sent to NVIDIA API for summarization (chat,
+                    MCQs, and flashcards stay on Groq).
+                  </p>
+                </div>
                 <Button type="submit" loading={generateSummary.isPending}>
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                   {generateSummary.isPending ? 'Queueing job...' : 'Generate Summary'}
@@ -510,6 +518,11 @@ export function SummariesPage() {
                         <Badge tone="slate">
                           {formatPageRange(job.startPage, job.endPage)}
                         </Badge>
+                        {job.provider && (
+                          <Badge tone={job.provider === 'nvidia' ? 'emerald' : 'purple'}>
+                            {job.provider === 'nvidia' ? 'NVIDIA' : 'Groq'}
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-xs text-slate-300">
                         {total > 0 ? `Batch ${done} of ${total}` : 'Preparing batches...'}
@@ -580,13 +593,13 @@ export function SummariesPage() {
                     >
                       <PauseCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
                       <span>
-                        {job.error || 'Summary paused while respecting Groq rate limits.'}
+                        {job.error || 'Summary paused while respecting provider rate limits.'}
                         {job.resumeAt && (
                           <>
                             {' '}
-                            Can resume at{' '}
-                            <strong>{formatDateTime(job.resumeAt, timezone)}</strong>. Finished
-                            batches ({done}/{total}) are saved.
+                            Will resume automatically at{' '}
+                            <strong>{formatDateTime(job.resumeAt, timezone)}</strong> (no action
+                            needed). Finished batches ({done}/{total}) are saved.
                           </>
                         )}
                       </span>
@@ -686,6 +699,11 @@ export function SummariesPage() {
                           <Badge tone="slate">
                             {item.callCount} {item.callCount === 1 ? 'call' : 'calls'}
                             {item.tokensUsed > 0 ? ` · ${item.tokensUsed} tokens` : ''}
+                          </Badge>
+                        )}
+                        {item.provider && (
+                          <Badge tone={item.provider === 'nvidia' ? 'emerald' : 'purple'}>
+                            {item.provider === 'nvidia' ? 'NVIDIA' : 'Groq'}
                           </Badge>
                         )}
                         {item.model && <Badge tone="slate">{item.model}</Badge>}

@@ -57,8 +57,8 @@ vi.mock('../../src/services/cache.service.js', () => ({
     mockCache.set(k, v);
     return true;
   }),
-  buildSummaryKey: ({ userId, docVersion, startPage, endPage, model, promptVersion }) =>
-    `campusos:sum:${userId}:${docVersion}:${startPage}-${endPage}:${model}:${promptVersion}`,
+  buildSummaryKey: ({ userId, docVersion, startPage, endPage, provider, model, promptVersion }) =>
+    `campusos:sum:${userId}:${docVersion}:${startPage}-${endPage}:${provider}:${model}:${promptVersion}`,
 }));
 
 vi.mock('../../src/services/gridfs.service.js', () => ({
@@ -125,11 +125,55 @@ vi.mock('../../src/models/SummaryJob.js', () => ({
       return j;
     }),
     findOne: vi.fn((query) => {
-      const j = mockJobs.get(String(query._id));
-      const matched = j && String(j.userId) === String(query.userId) ? j : null;
+      let matched = null;
+      if (query._id) {
+        const j = mockJobs.get(String(query._id));
+        matched = j && String(j.userId) === String(query.userId) ? j : null;
+      } else {
+        for (const j of mockJobs.values()) {
+          if (String(j.userId) !== String(query.userId)) continue;
+          if (query.documentId && String(j.documentId) !== String(query.documentId)) continue;
+          if (query.docVersion !== undefined && j.docVersion !== query.docVersion) continue;
+          if (query.startPage !== undefined && j.startPage !== query.startPage) continue;
+          if (query.endPage !== undefined && j.endPage !== query.endPage) continue;
+          if (query.status?.$in && !query.status.$in.includes(j.status)) continue;
+          matched = j;
+          break;
+        }
+      }
       const promise = Promise.resolve(matched);
       promise.select = async () => matched;
       return promise;
+    }),
+    find: vi.fn((query = {}) => {
+      const results = [];
+      for (const j of mockJobs.values()) {
+        if (query.status && j.status !== query.status) continue;
+        if (query.$or) {
+          const ok = query.$or.some((clause) => {
+            if (clause.resumeAt === null) return j.resumeAt === null || j.resumeAt === undefined;
+            if (clause.resumeAt?.$lte) {
+              return j.resumeAt && new Date(j.resumeAt) <= new Date(clause.resumeAt.$lte);
+            }
+            return false;
+          });
+          if (!ok) continue;
+        }
+        results.push(j);
+      }
+      return {
+        sort() {
+          return this;
+        },
+        limit: async (n) => results.slice(0, n),
+      };
+    }),
+    findOneAndUpdate: vi.fn(async (query, update) => {
+      const j = mockJobs.get(String(query._id));
+      if (!j) return null;
+      if (query.status && j.status !== query.status) return null;
+      if (update.$set) Object.assign(j, update.$set);
+      return j;
     }),
   },
 }));
@@ -343,7 +387,7 @@ describe('Uncapped, paced, resumable Document Summaries', () => {
     expect(paused.completedBatches).toBe(1);
     expect(paused.summaryId).toBeNull();
     expect(mockSummaries.size).toBe(0);
-    expect(scheduleResume).toHaveBeenCalledWith(7000);
+    expect(scheduleResume).toHaveBeenCalledWith(7000, 1);
 
     // Worker restart simulation: reset limiter & resume same job -> picks up at batch 2!
     __resetGroqLimiterForTest();
@@ -387,7 +431,8 @@ describe('Uncapped, paced, resumable Document Summaries', () => {
     expect(paused.resumeAt).toBeInstanceOf(Date);
     expect(paused.summaryId).toBeNull();
     expect(mockSummaries.size).toBe(0);
-    expect(scheduleResume).not.toHaveBeenCalled();
+    // Daily quota schedules a delayed auto-resume (NOT an immediate retry!) so it resumes without manual click
+    expect(scheduleResume).toHaveBeenCalledWith(3600000, 1);
   });
 
   it('stops cleanly when cancelled or when document is deleted mid-job', async () => {

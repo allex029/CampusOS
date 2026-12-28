@@ -9,7 +9,7 @@ CampusOS is a full-stack AI student productivity platform that combines academic
 - **Client:** React 19, Vite 8, Tailwind CSS 4, TanStack Query 5, Recharts 3, served by unprivileged Nginx (`:8080`, mapped to `:3000`).
 - **API Server:** Node.js 22 (`bookworm-slim`), Express 5, Zod 4, Firebase Admin auth verification, Helmet/CORS security, Redis caching & rate limiting (`:5000`).
 - **Background Worker:** BullMQ 6 handling asynchronous PDF ingestion (`document-ingestion`) and idempotent reminders (`reminders`).
-- **Data & AI Stack:** MongoDB 8.0 + GridFS (primary store & PDF bytes), Redis 7.4 (`appendonly`, `noeviction`), ChromaDB 1.5 (vector store with strict `userId` isolation), local quantized `Xenova/all-MiniLM-L6-v2` embeddings, and Groq (`openai/gpt-oss-20b` default).
+- **Data & AI Stack:** MongoDB 8.0 + GridFS (primary store & PDF bytes), Redis 7.4 (`appendonly`, `noeviction`), ChromaDB 1.5 (vector store with strict `userId` isolation), local quantized `Xenova/all-MiniLM-L6-v2` embeddings, **Groq** (`openai/gpt-oss-20b` default) for Chat, MCQs, and Flashcards, and **NVIDIA NIM** (`nvidia/nemotron-3.5-lightning-30b-a3b` default) for uncapped background Document Summaries.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system diagrams, RAG pipeline details, Redis caching keys, and security boundaries.
 
@@ -61,8 +61,14 @@ Copy `.env.example` to `.env` and never commit `.env` or service account JSON fi
 | `REDIS_URL` | `redis://redis:6379` | Redis URL for caching, rate limiting, and BullMQ |
 | `REDIS_CACHE_TTL_*` | `120` / `300` / `3600` | TTL (seconds) for dashboard, attendance, and RAG answer caches |
 | `CHROMA_URL` | `http://chroma:8000` | ChromaDB server URL |
-| `GROQ_API_KEY` | *(required for live RAG)* | Groq API key |
+| `GROQ_API_KEY` | *(required for live RAG)* | Groq API key (Chat, MCQs, Flashcards) |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Default Groq model (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`) |
+| `SUMMARY_PROVIDER` | `nvidia` | Summary LLM provider (`nvidia` or `groq`) |
+| `SUMMARY_FALLBACK` | `none` | Optional fallback provider (`groq` to fall back if primary fails) |
+| `NVIDIA_API_KEY` | *(required for NVIDIA summaries)* | NVIDIA Build API key (free dev/prototyping tier, never commit) |
+| `NVIDIA_BASE_URL` | `https://integrate.api.nvidia.com/v1` | OpenAI-compatible NVIDIA endpoint |
+| `NVIDIA_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` | Default NVIDIA summary model |
+| `NVIDIA_RPM_LIMIT` / `NVIDIA_CONCURRENCY` | `30` / `2` | Separate RPM limiter and BullMQ worker concurrency for NVIDIA |
 | `EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | Local HuggingFace embedding model |
 | `RAG_TOP_K` / `RAG_SIMILARITY_THRESHOLD` | `5` / `0.30` | Retrieval count and minimum cosine similarity |
 | `UPLOAD_MAX_BYTES` | `10485760` | Max PDF upload size (10 MB) |
