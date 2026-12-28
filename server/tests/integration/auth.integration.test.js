@@ -129,18 +129,32 @@ describe('Auth & Core integration', () => {
     expect(res.body.data.__v).toBeUndefined();
   });
 
-  it('updates profile fields via PATCH /api/v1/me without invalidating cache when threshold unchanged', async () => {
+  it('updates profile fields via PATCH /api/v1/me without invalidating cache when threshold and timezone are unchanged', async () => {
     const res = await request(app)
       .patch('/api/v1/me')
       .set('Authorization', 'Bearer test:test-uid-1:alice@example.com:Alice Smith')
-      .send({ name: 'Alice Updated', course: 'M.Tech AI', semester: '2', timezone: 'UTC' });
+      .send({ name: 'Alice Updated', course: 'M.Tech AI', semester: '2' });
 
     expect(res.status).toBe(200);
     expect(res.body.data.name).toBe('Alice Updated');
     expect(res.body.data.course).toBe('M.Tech AI');
     expect(res.body.data.semester).toBe('2');
-    expect(res.body.data.timezone).toBe('UTC');
+    expect(res.body.data.timezone).toBe('Asia/Kolkata');
     expect(cacheMocks.invalidateUserCaches).not.toHaveBeenCalled();
+  });
+
+  it('invalidates dashboard cache when timezone changes', async () => {
+    const res = await request(app)
+      .patch('/api/v1/me')
+      .set('Authorization', 'Bearer test:test-uid-1:alice@example.com:Alice Smith')
+      .send({ timezone: 'UTC' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.timezone).toBe('UTC');
+    expect(cacheMocks.invalidateUserCaches).toHaveBeenCalledTimes(1);
+    expect(cacheMocks.invalidateUserCaches).toHaveBeenCalledWith(String(storedUser._id), [
+      'dashboard',
+    ]);
   });
 
   it('invalidates attendance and dashboard caches when attendanceThreshold changes', async () => {

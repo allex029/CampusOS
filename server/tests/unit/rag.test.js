@@ -18,7 +18,9 @@ import {
   buildCitations,
   buildScopeHash,
   hashNormalizedQuestion,
+  isOverviewQuery,
   normalizeQuestion,
+  selectOverviewChunks,
 } from '../../src/services/rag.service.js';
 
 describe('Chunker service', () => {
@@ -262,5 +264,31 @@ describe('RAG helpers', () => {
         excerpt: 'Virtual memory maps virtual addresses to physical frames using page tables.',
       },
     ]);
+  });
+
+  it('detects overview/summary meta-queries without matching off-topic questions', () => {
+    expect(isOverviewQuery('analysis this pdf and tell the summury')).toBe(true);
+    expect(isOverviewQuery('summarize this pdf')).toBe(true);
+    expect(isOverviewQuery('Give me an overview of this document')).toBe(true);
+    expect(isOverviewQuery('What is this pdf about?')).toBe(true);
+    expect(isOverviewQuery('key points from my lecture notes')).toBe(true);
+    expect(isOverviewQuery('summary')).toBe(true);
+
+    expect(
+      isOverviewQuery('What is the ideal oven temperature and yeast ratio for baking sourdough croissants?'),
+    ).toBe(false);
+    expect(isOverviewQuery('What is a pancake recipe unrelated to class?')).toBe(false);
+    expect(isOverviewQuery('Summarize sourdough croissant baking')).toBe(false);
+  });
+
+  it('selects overview chunks in reading order evenly across pages', () => {
+    const chunks = [
+      { text: 'p5', metadata: { documentId: 'd1', page: 5, chunkIndex: 4 } },
+      { text: 'p2', metadata: { documentId: 'd1', page: 2, chunkIndex: 1 } },
+      { text: 'p1', metadata: { documentId: 'd1', page: 1, chunkIndex: 0 } },
+      { text: 'p4', metadata: { documentId: 'd1', page: 4, chunkIndex: 3 } },
+      { text: 'p3', metadata: { documentId: 'd1', page: 3, chunkIndex: 2 } },
+    ];
+    expect(selectOverviewChunks(chunks, 3).map((c) => c.text)).toEqual(['p1', 'p3', 'p5']);
   });
 });

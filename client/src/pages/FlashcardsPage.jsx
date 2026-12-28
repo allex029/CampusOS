@@ -217,7 +217,7 @@ export function FlashcardsPage() {
           </p>
         </div>
         <Link
-          to="/notes"
+          to="/notes-chat"
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1e2e4f]"
         >
           <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -236,14 +236,22 @@ export function FlashcardsPage() {
         <StatCard
           label="Due now"
           value={dueCount}
-          hint="Ready for spaced review"
+          hint={
+            (pagination?.total ?? cards.length) > cards.length
+              ? `On this page (${cards.length} of ${pagination.total})`
+              : 'Ready for spaced review'
+          }
           icon={Clock}
           accent="amber"
         />
         <StatCard
           label="Reviewed"
           value={reviewedCount}
-          hint="With review history"
+          hint={
+            (pagination?.total ?? cards.length) > cards.length
+              ? `On this page (${cards.length} of ${pagination.total})`
+              : 'With review history'
+          }
           icon={BookOpen}
           accent="emerald"
         />
@@ -306,7 +314,7 @@ export function FlashcardsPage() {
         {readyDocuments.length === 0 && !docsLoading && (
           <p className="border-t border-slate-700/40 px-5 py-3 text-xs text-slate-400">
             Upload and process a PDF in{' '}
-            <Link to="/notes" className="font-medium text-blue-400 hover:text-blue-300">
+            <Link to="/notes-chat" className="font-medium text-blue-400 hover:text-blue-300">
               Notes &amp; Chat
             </Link>{' '}
             before generating flashcards.

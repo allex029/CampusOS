@@ -3,8 +3,12 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Document } from '../models/Document.js';
+import { DocumentSummary } from '../models/DocumentSummary.js';
+import { Flashcard } from '../models/Flashcard.js';
+import { McqSet } from '../models/McqSet.js';
 import { Chat } from '../models/Chat.js';
 import { Message } from '../models/Message.js';
+import { NOTIFICATION_TYPES } from '../jobs/constants.js';
 import { AppError, Errors } from '../utils/AppError.js';
 import { buildAnswerKey, getCache, invalidateUserCaches, setCache } from './cache.service.js';
 import { downloadBuffer, deleteFile } from './gridfs.service.js';
@@ -13,9 +17,47 @@ import { chunkPages } from './chunker.service.js';
 import { embedQuery, embedTexts } from './embedding.service.js';
 import { addChunks, deleteDocumentChunks, queryChunks } from './chroma.service.js';
 import { generateAnswer } from './groq.service.js';
+import { createNotificationOnce } from './notification.service.js';
 
 export const INSUFFICIENT_CONTEXT_MESSAGE =
   'I could not find enough relevant information in your uploaded documents to answer this question. Try uploading relevant notes or broadening your search scope.';
+
+const OVERVIEW_INTENT_PATTERNS = [
+  /^\s*(please\s+)?(summar(y|ize|ise|ies|izing|ising)|summury|sumary|tldr|tl;dr|overview|synopsis|recap|outline|key\s+points?|main\s+(topics?|points?|ideas?|concepts?)|highlights?|takeaways?)\s*[.?!]*\s*$/i,
+  /\b(summar(y|ize|ise|ies|izing|ising)|summury|sumary|tldr|tl;dr|overview|synopsis|recap|outline|analy[sz](e|is|ing)|analisis|review|explain|describe|break\s*down|tell\s+(me\s+)?(about|the)?|key\s+points?|main\s+(topics?|points?|ideas?|concepts?)|highlights?|takeaways?)\b.*\b(pdf|doc(ument)?s?|notes?|file|lecture|slides?|chapter|paper|uploaded|material)\b/i,
+  /\b(pdf|doc(ument)?s?|notes?|file|lecture|slides?|chapter|paper)\b.*\b(about|cover(s|ed|ing)?|contain(s|ed|ing)?|summar(y|ize|ise)|summury|sumary|overview|analy[sz](e|is)|topics?|key\s+points?|main\s+ideas?)\b/i,
+  /\bwhat\s+(is|are)\s+(this|these|the|my)\s+(about|covering)\b/i,
+];
+
+export function isOverviewQuery(question = '') {
+  const text = String(question || '').replace(/\s+/g, ' ').trim();
+  if (!text) return false;
+  return OVERVIEW_INTENT_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+export function selectOverviewChunks(chunks = [], maxChunks = 6) {
+  if (!Array.isArray(chunks) || chunks.length === 0) return [];
+  // Sort in reading order by (documentId, page, chunkIndex)
+  const ordered = [...chunks].sort((a, b) => {
+    const docCmp = String(a.metadata?.documentId ?? '').localeCompare(
+      String(b.metadata?.documentId ?? ''),
+    );
+    if (docCmp !== 0) return docCmp;
+    const pageDiff = (Number(a.metadata?.page) || 1) - (Number(b.metadata?.page) || 1);
+    if (pageDiff !== 0) return pageDiff;
+    return (Number(a.metadata?.chunkIndex) || 0) - (Number(b.metadata?.chunkIndex) || 0);
+  });
+
+  if (ordered.length <= maxChunks) return ordered;
+
+  // Pick evenly across the ordered chunks so start, middle, and end pages are represented
+  const picked = [];
+  for (let i = 0; i < maxChunks; i += 1) {
+    const idx = Math.floor((i * (ordered.length - 1)) / Math.max(1, maxChunks - 1));
+    picked.push(ordered[idx]);
+  }
+  return picked;
+}
 
 export function normalizeQuestion(question = '') {
   return String(question)
@@ -141,7 +183,31 @@ function toReadableIngestionError(err) {
   return 'Failed to process this PDF document. Please try re-uploading.';
 }
 
-export async function processDocumentIngestion({ documentId, userId, subjectId }) {
+async function notifyDocumentEvent({ userId, doc, type, title, body }) {
+  try {
+    await createNotificationOnce({
+      userId,
+      type,
+      sourceType: 'document',
+      sourceId: doc._id,
+      title,
+      body,
+      scheduledFor: doc.updatedAt instanceof Date ? doc.updatedAt : new Date(),
+    });
+  } catch (err) {
+    logger.warn(
+      { err, documentId: String(doc._id), userId: String(userId), type },
+      'Failed to create document lifecycle notification',
+    );
+  }
+}
+
+export async function processDocumentIngestion({
+  documentId,
+  userId,
+  subjectId,
+  finalAttempt = true,
+}) {
   const doc = await Document.findOne({ _id: documentId, userId });
   if (!doc) {
     logger.warn({ documentId, userId }, 'Skipping ingestion because document no longer exists');
@@ -187,23 +253,49 @@ export async function processDocumentIngestion({ documentId, userId, subjectId }
     await bumpUserRagDocVersion(String(userId));
     await invalidateUserCaches(String(userId), ['dashboard']);
 
+    await notifyDocumentEvent({
+      userId,
+      doc,
+      type: NOTIFICATION_TYPES.DOCUMENT_READY,
+      title: 'Notes ready for AI chat',
+      body: `"${doc.name}" (${pageCount} ${pageCount === 1 ? 'page' : 'pages'}, ${chunks.length} ${chunks.length === 1 ? 'chunk' : 'chunks'}) is indexed and ready.`,
+    });
+
     logger.info(
       { documentId: String(doc._id), userId: String(userId), pageCount, chunkCount: chunks.length },
       'Document ingestion completed',
     );
     return doc;
   } catch (err) {
-    doc.status = 'failed';
-    doc.error = toReadableIngestionError(err);
-    await doc.save();
+    const isNonRetryable =
+      err instanceof AppError && ['SCANNED_PDF_ERROR', 'INVALID_FILE'].includes(err.code);
+
+    if (isNonRetryable || finalAttempt) {
+      doc.status = 'failed';
+      doc.error = toReadableIngestionError(err);
+      await doc.save();
+
+      await notifyDocumentEvent({
+        userId,
+        doc,
+        type: NOTIFICATION_TYPES.DOCUMENT_FAILED,
+        title: 'Document processing failed',
+        body: `"${doc.name}": ${doc.error}`,
+      });
+    } else {
+      // Keep status queued during retryable BullMQ backoff so UI polling continues until final attempt
+      doc.status = 'queued';
+      doc.error = null;
+      await doc.save();
+    }
 
     logger.error(
-      { err, documentId: String(doc._id), userId: String(userId) },
+      { err, documentId: String(doc._id), userId: String(userId), finalAttempt, isNonRetryable },
       'Document ingestion failed',
     );
 
     // Do not throw for non-retryable deterministic PDF errors
-    if (err instanceof AppError && ['SCANNED_PDF_ERROR', 'INVALID_FILE'].includes(err.code)) {
+    if (isNonRetryable) {
       return doc;
     }
 
@@ -214,7 +306,12 @@ export async function processDocumentIngestion({ documentId, userId, subjectId }
 export async function deleteDocumentAssets({ userId, document }) {
   await deleteDocumentChunks({ userId: String(userId), documentId: String(document._id) });
   await deleteFile(document.fileId);
-  await Document.deleteOne({ _id: document._id, userId });
+  await Promise.all([
+    McqSet.deleteMany({ userId, documentId: document._id }),
+    DocumentSummary.deleteMany({ userId, documentId: document._id }),
+    Flashcard.deleteMany({ userId, documentId: document._id }),
+    Document.deleteOne({ _id: document._id, userId }),
+  ]);
   await bumpUserRagDocVersion(String(userId));
   await invalidateUserCaches(String(userId), ['dashboard']);
 }
@@ -264,18 +361,28 @@ export async function answerQuestion({ user, chatId, question, scope }) {
     return { chatId: String(chat._id), message };
   }
 
+  const overviewQuery = isOverviewQuery(question);
   const queryEmbedding = await embedQuery(question);
   const retrievedChunks = await queryChunks({
     userId,
     scope: normalizedScope,
     queryEmbedding,
-    topK: env.RAG_TOP_K,
+    topK: overviewQuery ? Math.max(env.RAG_TOP_K, 10) : env.RAG_TOP_K,
   });
 
-  const relevantChunks = retrievedChunks.filter((chunk) => {
+  const matchingChunks = retrievedChunks.filter((chunk) => {
     const score = typeof chunk.score === 'number' ? chunk.score : 1 - (chunk.distance ?? 1);
     return score >= env.RAG_SIMILARITY_THRESHOLD;
   });
+
+  // Broad meta-questions (e.g. "summarize this PDF", "analyze this document") naturally have low
+  // embedding overlap with domain terms; fall back to ordered chunks spanning the scoped documents.
+  const relevantChunks =
+    matchingChunks.length > 0
+      ? matchingChunks
+      : overviewQuery && retrievedChunks.length > 0
+        ? selectOverviewChunks(retrievedChunks, Math.max(env.RAG_TOP_K, 6))
+        : [];
 
   if (relevantChunks.length === 0) {
     const payload = {

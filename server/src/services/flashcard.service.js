@@ -85,6 +85,19 @@ function isRateLimitError(err) {
   return getHttpStatus(err) === 429 || err?.name === 'RateLimitError';
 }
 
+function isRetryableTransientError(err) {
+  if (isRateLimitError(err) || isTimeoutError(err)) return true;
+  const status = getHttpStatus(err);
+  if (status !== null && status >= 500 && status <= 599) return true;
+  if (err?.name === 'APIConnectionError') return true;
+  if (['ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN'].includes(err?.code)) return true;
+  return false;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function mapGroqError(err) {
   if (err instanceof AppError) return err;
   if (isRateLimitError(err)) {
@@ -324,9 +337,11 @@ export async function requestFlashcardsFromLlm({
   validPages,
   model = env.GROQ_MODEL,
   timeoutMs = env.GROQ_TIMEOUT_MS,
+  maxTransientRetries = env.GROQ_MAX_RETRIES,
 }) {
   const client = getClient();
   const totalAttempts = MAX_JSON_RETRIES + 1;
+  const transientAttempts = Math.max(1, maxTransientRetries + 1);
   let lastValidationError = null;
 
   for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
@@ -338,32 +353,50 @@ export async function requestFlashcardsFromLlm({
       validationHint: lastValidationError?.message || '',
     });
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let completion;
+    let lastError = null;
+    for (let tAttempt = 0; tAttempt < transientAttempts; tAttempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        completion = await client.chat.completions.create(
+          {
+            model,
+            messages,
+            temperature: 0.2,
+            response_format: { type: 'json_object' },
+          },
+          {
+            signal: controller.signal,
+            timeout: timeoutMs,
+          },
+        );
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof AppError) throw err;
+        const canRetry = tAttempt < transientAttempts - 1 && isRetryableTransientError(err);
+        if (!canRetry) break;
+        const delayMs = Math.min(250 * 2 ** tAttempt, 2000);
+        logger.warn(
+          { attempt: tAttempt + 1, transientAttempts, delayMs, status: getHttpStatus(err) },
+          'Retrying transient Groq flashcard request failure',
+        );
+        await sleep(delayMs);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
 
-    try {
-      completion = await client.chat.completions.create(
-        {
-          model,
-          messages,
-          temperature: 0.2,
-        },
-        {
-          signal: controller.signal,
-          timeout: timeoutMs,
-        },
-      );
-    } catch (err) {
-      throw mapGroqError(err);
-    } finally {
-      clearTimeout(timer);
+    if (lastError) {
+      throw mapGroqError(lastError);
     }
 
     const rawContent = completion?.choices?.[0]?.message?.content ?? '';
 
     try {
-      return parseAndValidateFlashcards(rawContent, { pageCount, validPages });
+      return parseAndValidateFlashcards(rawContent, { pageCount, validPages }).slice(0, count);
     } catch (parseErr) {
       lastValidationError = parseErr;
       logger.warn(

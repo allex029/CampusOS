@@ -1,12 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  BookOpen,
   BookOpenText,
   CheckCircle2,
   FileText,
   Loader2,
   MessageSquarePlus,
+  Plus,
   Send,
   Sparkles,
   Trash2,
@@ -27,6 +29,7 @@ import {
 import { MAX_UPLOAD_BYTES } from '../utils/constants.js';
 import { formatDateTime } from '../utils/date.js';
 import { cn, extractErrorMessage, formatBytes } from '../utils/format.js';
+import { SubjectManager } from '../components/subjects/SubjectManager.jsx';
 import { Badge, SubjectChip } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
@@ -93,6 +96,7 @@ export function NotesChatPage() {
   const [uploadSubjectId, setUploadSubjectId] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [deletingDoc, setDeletingDoc] = useState(null);
+  const [subjectsModalOpen, setSubjectsModalOpen] = useState(false);
 
   const [selectedChatId, setSelectedChatId] = useState(null);
   const [scopeType, setScopeType] = useState('all');
@@ -125,9 +129,35 @@ export function NotesChatPage() {
     [documents],
   );
 
+  const hasPendingDocs = useMemo(
+    () => documents.some((d) => d.status === 'queued' || d.status === 'processing'),
+    [documents],
+  );
+  const prevHasPendingRef = useRef(false);
+
   // Also fetch all ready docs if filtered list might hide selected doc
-  const { data: allReadyRes } = useDocumentsQuery({ limit: 100, status: 'ready' });
-  const allReadyDocuments = useMemo(() => allReadyRes?.data || readyDocuments, [allReadyRes, readyDocuments]);
+  const { data: allReadyRes, refetch: refetchAllReady } = useDocumentsQuery({
+    limit: 100,
+    status: 'ready',
+  });
+  const allReadyDocuments = useMemo(
+    () => allReadyRes?.data || readyDocuments,
+    [allReadyRes, readyDocuments],
+  );
+
+  // Refresh the "Target PDF" dropdown list as soon as any polling document finishes indexing
+  useEffect(() => {
+    if (prevHasPendingRef.current && !hasPendingDocs) {
+      refetchAllReady();
+    }
+    prevHasPendingRef.current = hasPendingDocs;
+  }, [hasPendingDocs, refetchAllReady]);
+
+  const effectiveUploadSubjectId = useMemo(() => {
+    if (uploadSubjectId && subjectById.has(uploadSubjectId)) return uploadSubjectId;
+    if (subjectFilter && subjectById.has(subjectFilter)) return subjectFilter;
+    return subjects[0]?.id || '';
+  }, [uploadSubjectId, subjectFilter, subjectById, subjects]);
 
   const {
     data: chatsRes,
@@ -161,7 +191,7 @@ export function NotesChatPage() {
       return;
     }
 
-    const targetSubjectId = uploadSubjectId || subjectFilter || subjects[0]?.id;
+    const targetSubjectId = effectiveUploadSubjectId;
     if (!targetSubjectId) {
       setUploadError('Please select or create a subject before uploading notes.');
       return;
@@ -258,9 +288,15 @@ export function NotesChatPage() {
           title="My PDF Notes"
           subtitle="Upload text-searchable PDFs (max 10 MB)"
           action={
-            <Badge tone="blue">
-              {documents.filter((d) => d.status === 'ready').length} ready
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setSubjectsModalOpen(true)}>
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Manage Subjects
+              </Button>
+              <Badge tone="blue">
+                {documents.filter((d) => d.status === 'ready').length} ready
+              </Badge>
+            </div>
           }
         />
 
@@ -271,7 +307,7 @@ export function NotesChatPage() {
               <Field label="Upload to Subject" htmlFor="upload-subject">
                 <Select
                   id="upload-subject"
-                  value={uploadSubjectId || subjectFilter || subjects[0]?.id || ''}
+                  value={effectiveUploadSubjectId}
                   onChange={(e) => setUploadSubjectId(e.target.value)}
                   disabled={subjects.length === 0}
                 >
@@ -307,19 +343,30 @@ export function NotesChatPage() {
                 </Button>
               </div>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Only .pdf files up to {formatBytes(MAX_UPLOAD_BYTES)} are accepted. Ingestion status
-              updates automatically.
-              {subjects.length === 0 && (
-                <>
-                  {' '}
-                  <Link to="/settings" className="font-medium text-blue-400 hover:text-blue-300">
-                    Add a subject in Settings
-                  </Link>{' '}
-                  before uploading.
-                </>
-              )}
-            </p>
+            {subjects.length === 0 ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2.5 text-xs text-amber-100">
+                <span>
+                  Create a subject first so your PDF notes can be organized and uploaded.
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={() => setSubjectsModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add Subject
+                  </Button>
+                  <Link
+                    to="/settings"
+                    className="font-medium text-blue-300 hover:text-blue-200"
+                  >
+                    Settings
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] text-slate-400">
+                Only .pdf files up to {formatBytes(MAX_UPLOAD_BYTES)} are accepted. Ingestion status
+                updates automatically.
+              </p>
+            )}
             {uploadError && (
               <p
                 role="alert"
@@ -551,8 +598,18 @@ export function NotesChatPage() {
             ) : messages.length === 0 ? (
               <EmptyState
                 icon={BookOpenText}
-                title="Ask a question about your notes"
-                description="Every answer includes clickable citation chips pointing to the exact document and page number."
+                title={
+                  allReadyDocuments.length === 0
+                    ? 'Upload a PDF note to start chatting'
+                    : 'Ask a question about your notes'
+                }
+                description={
+                  allReadyDocuments.length === 0
+                    ? subjects.length === 0
+                      ? 'Add a subject first, then upload a lecture PDF so the AI can answer with real page citations.'
+                      : 'Upload a text-searchable PDF on the left and wait until its status shows Ready.'
+                    : 'Every answer includes clickable citation chips pointing to the exact document and page number.'
+                }
                 className="border-none bg-transparent py-12"
               />
             ) : (
@@ -689,6 +746,17 @@ export function NotesChatPage() {
             Close
           </Button>
         </div>
+      </Modal>
+
+      {/* Manage Subjects Modal */}
+      <Modal
+        open={subjectsModalOpen}
+        onClose={() => setSubjectsModalOpen(false)}
+        title="Manage Subjects"
+        subtitle="Add or edit subjects without leaving My Notes & AI Chat."
+        size="md"
+      >
+        <SubjectManager compact />
       </Modal>
 
       {/* Delete Document Confirmation */}

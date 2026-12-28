@@ -195,6 +195,7 @@ describe('Academic API integration (mocked persistence)', () => {
     });
     vi.spyOn(Exam, 'create').mockResolvedValue(examDoc);
     vi.spyOn(Exam, 'findOneAndDelete').mockResolvedValue(examDoc);
+    vi.spyOn(StudySession, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
 
     const createRes = await request(app).post('/api/v1/exams').send({
       subjectId: SUBJECT_ID,
@@ -371,7 +372,8 @@ describe('Academic API integration (mocked persistence)', () => {
       documentCount: 0,
       todayStudyMinutes: 105,
     });
-    expect(cacheService.setCache).toHaveBeenCalledWith(
+    // When mongoose is disconnected, optional count queries degrade cleanly and must NOT cache fake 0s.
+    expect(cacheService.setCache).not.toHaveBeenCalledWith(
       cacheService.buildDashboardKey(TEST_USER.id),
       expect.any(Object),
       expect.any(Number),
