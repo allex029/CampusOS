@@ -160,7 +160,7 @@ export function createNvidiaProvider({
   return {
     name: 'nvidia',
     model,
-    async complete({ messages, jsonMode = false, jsonSchema = SUMMARY_JSON_SCHEMA }) {
+    async complete({ messages, jsonMode = false, jsonSchema = SUMMARY_JSON_SCHEMA, maxTokens }) {
       if (!apiKey) {
         throw Errors.llmUnavailable(
           'NVIDIA summary provider is not configured (missing NVIDIA_API_KEY). Add it to .env or set SUMMARY_PROVIDER=groq.',
@@ -183,6 +183,7 @@ export function createNvidiaProvider({
       const doFetch = fetchImpl || (canUseStubs() && testFetchOverride) || globalThis.fetch;
       const totalAttempts = Math.max(1, Number(maxRetries) + 1);
       let useJsonSchema = jsonMode && Boolean(jsonSchema);
+      let disableThinking = /nemotron|qwen/i.test(String(model || ''));
       let lastErr = null;
 
       for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
@@ -194,7 +195,8 @@ export function createNvidiaProvider({
             model,
             messages,
             temperature: 0.2,
-            max_tokens: 1500,
+            max_tokens: maxTokens ?? (jsonMode ? 1500 : 550),
+            ...(disableThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}),
             ...(jsonMode
               ? useJsonSchema
                 ? { response_format: { type: 'json_schema', json_schema: jsonSchema } }
@@ -235,7 +237,15 @@ export function createNvidiaProvider({
               );
             }
 
-            // Some models reject json_schema; downgrade once to json_object
+            // Some models reject chat_template_kwargs or json_schema; downgrade cleanly once
+            if (
+              response.status === 400 &&
+              disableThinking &&
+              /chat_template_kwargs|enable_thinking|extra/i.test(errMsg)
+            ) {
+              disableThinking = false;
+              continue;
+            }
             if (response.status === 400 && useJsonSchema && /json_schema|response_format/i.test(errMsg)) {
               useJsonSchema = false;
               continue;
@@ -414,9 +424,10 @@ export async function invokeSummaryWithFallback({
   messages,
   jsonMode = false,
   jsonSchema = SUMMARY_JSON_SCHEMA,
+  maxTokens,
 }) {
   try {
-    return await primary.complete({ messages, jsonMode, jsonSchema });
+    return await primary.complete({ messages, jsonMode, jsonSchema, maxTokens });
   } catch (err) {
     if (!fallback || primary.name === fallback.name) {
       throw err;
@@ -430,6 +441,6 @@ export async function invokeSummaryWithFallback({
       },
       'Primary summary provider failed; falling back to configured SUMMARY_FALLBACK provider',
     );
-    return fallback.complete({ messages, jsonMode, jsonSchema });
+    return fallback.complete({ messages, jsonMode, jsonSchema, maxTokens });
   }
 }
