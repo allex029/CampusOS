@@ -51,6 +51,10 @@ export function useDeleteDocument() {
     mutationFn: (id) => ragApi.deleteDocument(id).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['documents'] });
+      qc.invalidateQueries({ queryKey: ['mcqs'] });
+      qc.invalidateQueries({ queryKey: ['summaries'] });
+      qc.invalidateQueries({ queryKey: ['flashcards'] });
+      qc.invalidateQueries({ queryKey: ['chats'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });

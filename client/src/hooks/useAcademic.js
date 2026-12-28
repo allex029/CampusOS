@@ -61,6 +61,10 @@ export function useDeleteSubject() {
       qc.invalidateQueries({ queryKey: ['exams'] });
       qc.invalidateQueries({ queryKey: ['study-sessions'] });
       qc.invalidateQueries({ queryKey: ['attendance'] });
+      qc.invalidateQueries({ queryKey: ['documents'] });
+      qc.invalidateQueries({ queryKey: ['mcqs'] });
+      qc.invalidateQueries({ queryKey: ['summaries'] });
+      qc.invalidateQueries({ queryKey: ['flashcards'] });
       qc.invalidateQueries({ queryKey: academicKeys.dashboard });
     },
   });
