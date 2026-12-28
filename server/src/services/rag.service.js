@@ -3,8 +3,12 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Document } from '../models/Document.js';
+import { DocumentSummary } from '../models/DocumentSummary.js';
+import { Flashcard } from '../models/Flashcard.js';
+import { McqSet } from '../models/McqSet.js';
 import { Chat } from '../models/Chat.js';
 import { Message } from '../models/Message.js';
+import { NOTIFICATION_TYPES } from '../jobs/constants.js';
 import { AppError, Errors } from '../utils/AppError.js';
 import { buildAnswerKey, getCache, invalidateUserCaches, setCache } from './cache.service.js';
 import { downloadBuffer, deleteFile } from './gridfs.service.js';
@@ -13,6 +17,7 @@ import { chunkPages } from './chunker.service.js';
 import { embedQuery, embedTexts } from './embedding.service.js';
 import { addChunks, deleteDocumentChunks, queryChunks } from './chroma.service.js';
 import { generateAnswer } from './groq.service.js';
+import { createNotificationOnce } from './notification.service.js';
 
 export const INSUFFICIENT_CONTEXT_MESSAGE =
   'I could not find enough relevant information in your uploaded documents to answer this question. Try uploading relevant notes or broadening your search scope.';
@@ -141,7 +146,31 @@ function toReadableIngestionError(err) {
   return 'Failed to process this PDF document. Please try re-uploading.';
 }
 
-export async function processDocumentIngestion({ documentId, userId, subjectId }) {
+async function notifyDocumentEvent({ userId, doc, type, title, body }) {
+  try {
+    await createNotificationOnce({
+      userId,
+      type,
+      sourceType: 'document',
+      sourceId: doc._id,
+      title,
+      body,
+      scheduledFor: doc.updatedAt instanceof Date ? doc.updatedAt : new Date(),
+    });
+  } catch (err) {
+    logger.warn(
+      { err, documentId: String(doc._id), userId: String(userId), type },
+      'Failed to create document lifecycle notification',
+    );
+  }
+}
+
+export async function processDocumentIngestion({
+  documentId,
+  userId,
+  subjectId,
+  finalAttempt = true,
+}) {
   const doc = await Document.findOne({ _id: documentId, userId });
   if (!doc) {
     logger.warn({ documentId, userId }, 'Skipping ingestion because document no longer exists');
@@ -187,23 +216,49 @@ export async function processDocumentIngestion({ documentId, userId, subjectId }
     await bumpUserRagDocVersion(String(userId));
     await invalidateUserCaches(String(userId), ['dashboard']);
 
+    await notifyDocumentEvent({
+      userId,
+      doc,
+      type: NOTIFICATION_TYPES.DOCUMENT_READY,
+      title: 'Notes ready for AI chat',
+      body: `"${doc.name}" (${pageCount} ${pageCount === 1 ? 'page' : 'pages'}, ${chunks.length} ${chunks.length === 1 ? 'chunk' : 'chunks'}) is indexed and ready.`,
+    });
+
     logger.info(
       { documentId: String(doc._id), userId: String(userId), pageCount, chunkCount: chunks.length },
       'Document ingestion completed',
     );
     return doc;
   } catch (err) {
-    doc.status = 'failed';
-    doc.error = toReadableIngestionError(err);
-    await doc.save();
+    const isNonRetryable =
+      err instanceof AppError && ['SCANNED_PDF_ERROR', 'INVALID_FILE'].includes(err.code);
+
+    if (isNonRetryable || finalAttempt) {
+      doc.status = 'failed';
+      doc.error = toReadableIngestionError(err);
+      await doc.save();
+
+      await notifyDocumentEvent({
+        userId,
+        doc,
+        type: NOTIFICATION_TYPES.DOCUMENT_FAILED,
+        title: 'Document processing failed',
+        body: `"${doc.name}": ${doc.error}`,
+      });
+    } else {
+      // Keep status queued during retryable BullMQ backoff so UI polling continues until final attempt
+      doc.status = 'queued';
+      doc.error = null;
+      await doc.save();
+    }
 
     logger.error(
-      { err, documentId: String(doc._id), userId: String(userId) },
+      { err, documentId: String(doc._id), userId: String(userId), finalAttempt, isNonRetryable },
       'Document ingestion failed',
     );
 
     // Do not throw for non-retryable deterministic PDF errors
-    if (err instanceof AppError && ['SCANNED_PDF_ERROR', 'INVALID_FILE'].includes(err.code)) {
+    if (isNonRetryable) {
       return doc;
     }
 
@@ -214,7 +269,12 @@ export async function processDocumentIngestion({ documentId, userId, subjectId }
 export async function deleteDocumentAssets({ userId, document }) {
   await deleteDocumentChunks({ userId: String(userId), documentId: String(document._id) });
   await deleteFile(document.fileId);
-  await Document.deleteOne({ _id: document._id, userId });
+  await Promise.all([
+    McqSet.deleteMany({ userId, documentId: document._id }),
+    DocumentSummary.deleteMany({ userId, documentId: document._id }),
+    Flashcard.deleteMany({ userId, documentId: document._id }),
+    Document.deleteOne({ _id: document._id, userId }),
+  ]);
   await bumpUserRagDocVersion(String(userId));
   await invalidateUserCaches(String(userId), ['dashboard']);
 }

@@ -139,6 +139,10 @@ function matchesFilter(rec, filter = {}) {
 import ragRoutes from '../../src/routes/rag.routes.js';
 import { errorHandler, notFoundHandler } from '../../src/middleware/errorHandler.js';
 import { Document } from '../../src/models/Document.js';
+import { DocumentSummary } from '../../src/models/DocumentSummary.js';
+import { Flashcard } from '../../src/models/Flashcard.js';
+import { McqSet } from '../../src/models/McqSet.js';
+import { Notification } from '../../src/models/Notification.js';
 import { Chat } from '../../src/models/Chat.js';
 import { Message } from '../../src/models/Message.js';
 import {
@@ -348,6 +352,16 @@ function wireInMemoryMongoMocks() {
   bindModel(Document, docsStore, 'Document');
   bindModel(Chat, chatsStore, 'Chat');
   bindModel(Message, messagesStore, 'Message');
+  vi.spyOn(McqSet, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
+  vi.spyOn(DocumentSummary, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
+  vi.spyOn(Flashcard, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
+  vi.spyOn(Notification, 'create').mockImplementation(async (doc) => ({
+    ...doc,
+    _id: new mongoose.Types.ObjectId(),
+    toJSON() {
+      return { ...this, id: String(this._id) };
+    },
+  }));
 }
 
 function createTestApp() {
@@ -528,6 +542,13 @@ describe('RAG pipeline integration tests', () => {
       subjectId: String(subjectA),
     });
     expect(chroma.rows).toHaveLength(2);
+    expect(Notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: String(userA),
+        type: 'document_ready',
+        sourceType: 'document',
+      }),
+    );
 
     const statusRes = await request(app)
       .get(`/api/v1/documents/${docId}/status`)
@@ -681,5 +702,12 @@ describe('RAG pipeline integration tests', () => {
 
     expect(doc.status).toBe('failed');
     expect(doc.error).toMatch(/scanned/i);
+    expect(Notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: String(userA),
+        type: 'document_failed',
+        sourceType: 'document',
+      }),
+    );
   });
 });

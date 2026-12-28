@@ -17,15 +17,18 @@ export function startDocumentWorker(connection, options = {}) {
       const { documentId, userId, subjectId } = job.data ?? {};
       if (!documentId || !userId) {
         logger.error({ jobId: job.id, data: job.data }, 'Document ingestion job missing required IDs');
-        return null;
+        throw new Error(`Document ingestion job ${job.id} is missing required documentId or userId`);
       }
 
+      const maxAttempts = job.opts?.attempts ?? 1;
+      const finalAttempt = job.attemptsMade + 1 >= maxAttempts;
+
       logger.info(
-        { jobId: job.id, documentId, userId, attempt: job.attemptsMade + 1 },
+        { jobId: job.id, documentId, userId, attempt: job.attemptsMade + 1, maxAttempts },
         'Starting document ingestion job',
       );
 
-      return processDocumentIngestion({ documentId, userId, subjectId });
+      return processDocumentIngestion({ documentId, userId, subjectId, finalAttempt });
     },
     {
       connection,

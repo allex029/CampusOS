@@ -26,7 +26,8 @@ export async function startWorkers() {
     if (err?.code === 'ERR_MODULE_NOT_FOUND' || /Cannot find module/.test(err?.message ?? '')) {
       logger.warn('Document worker module not yet present; running reminder worker only');
     } else {
-      logger.error({ err }, 'Failed to start document worker; continuing with reminder worker');
+      logger.error({ err }, 'Failed to start document worker');
+      throw err;
     }
   }
 
