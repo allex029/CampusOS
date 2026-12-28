@@ -18,14 +18,15 @@ router.get('/ready', async (_req, res) => {
   const redis = await pingRedis().catch(() => false);
 
   let chroma;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
     const resp = await fetch(`${env.CHROMA_URL}/api/v2/heartbeat`, { signal: ctrl.signal });
-    clearTimeout(timer);
     chroma = resp.ok;
   } catch {
     chroma = false;
+  } finally {
+    clearTimeout(timer);
   }
 
   const allReady = mongo && redis && chroma;

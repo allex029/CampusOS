@@ -1,4 +1,5 @@
 import { Exam } from '../models/Exam.js';
+import { StudySession } from '../models/StudySession.js';
 import { Subject } from '../models/Subject.js';
 import { invalidateUserCaches } from '../services/cache.service.js';
 import { cancelRemindersForSource, scheduleExamReminders } from '../services/reminder.service.js';
@@ -108,6 +109,11 @@ export async function updateExam(req, res) {
 export async function deleteExam(req, res) {
   const deleted = await Exam.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
   if (!deleted) throw Errors.notFound('Exam not found');
+
+  await StudySession.updateMany(
+    { userId: req.user.id, examId: deleted._id },
+    { $set: { examId: null } },
+  );
 
   await safeInvalidate(req.user.id, ['dashboard']);
   await safeReminder('cancelExamReminders', () =>

@@ -106,35 +106,45 @@ export function getDayBoundsInTimezone(timezone, referenceDate = new Date()) {
 
 async function countUserDocuments(userObjectId) {
   try {
-    if (mongoose.connection.readyState !== 1) return 0;
+    if (mongoose.connection.readyState !== 1) return { count: 0, ok: false };
     if (mongoose.models.Document) {
-      return await mongoose.models.Document.countDocuments({ userId: userObjectId });
+      return { count: await mongoose.models.Document.countDocuments({ userId: userObjectId }), ok: true };
     }
     const collection = mongoose.connection.db?.collection('documents');
-    if (!collection) return 0;
-    return await collection.countDocuments({ userId: userObjectId });
+    if (!collection) return { count: 0, ok: false };
+    return { count: await collection.countDocuments({ userId: userObjectId }), ok: true };
   } catch (err) {
     logger.warn({ err }, 'Failed to count documents for dashboard');
-    return 0;
+    return { count: 0, ok: false };
   }
 }
 
 async function countUnreadNotifications(userObjectId) {
   try {
-    if (mongoose.connection.readyState !== 1) return 0;
+    if (mongoose.connection.readyState !== 1) return { count: 0, ok: false };
     if (mongoose.models.Notification) {
-      return await mongoose.models.Notification.countDocuments({
-        userId: userObjectId,
-        readAt: null,
-      });
+      return {
+        count: await mongoose.models.Notification.countDocuments({
+          userId: userObjectId,
+          readAt: null,
+        }),
+        ok: true,
+      };
     }
     const collection = mongoose.connection.db?.collection('notifications');
-    if (!collection) return 0;
-    return await collection.countDocuments({ userId: userObjectId, readAt: null });
+    if (!collection) return { count: 0, ok: false };
+    return { count: await collection.countDocuments({ userId: userObjectId, readAt: null }), ok: true };
   } catch (err) {
     logger.warn({ err }, 'Failed to count unread notifications for dashboard');
-    return 0;
+    return { count: 0, ok: false };
   }
+}
+
+function attachSubject(item, subjectById) {
+  const serialized = serializeLean(item);
+  const key = serialized?.subjectId != null ? String(serialized.subjectId) : null;
+  const subject = key ? subjectById.get(key) : null;
+  return subject ? { ...serialized, subject } : serialized;
 }
 
 export async function getDashboardData({ userId, timezone, threshold }) {
@@ -155,8 +165,8 @@ export async function getDashboardData({ userId, timezone, threshold }) {
     upcomingExamCount,
     attendanceSummary,
     todayStudySessions,
-    unreadNotifications,
-    documentCount,
+    unreadResult,
+    documentResult,
   ] = await Promise.all([
     Assignment.find(pendingFilter).sort({ dueAt: 1 }).limit(10).lean(),
     Assignment.countDocuments(pendingFilter),
@@ -170,25 +180,37 @@ export async function getDashboardData({ userId, timezone, threshold }) {
     countUserDocuments(userObjectId),
   ]);
 
+  const subjectById = new Map();
+  for (const s of attendanceSummary?.subjects || []) {
+    subjectById.set(String(s.subjectId), {
+      id: String(s.subjectId),
+      name: s.name,
+      code: s.code,
+      color: s.color,
+    });
+  }
+
   const todayStudyMinutes = todayStudySessions.reduce(
     (sum, session) => (session.status === 'skipped' ? sum : sum + (session.durationMinutes || 0)),
     0,
   );
 
   const dashboard = {
-    pendingAssignments: pendingAssignments.map(serializeLean),
-    upcomingExams: upcomingExams.map(serializeLean),
+    pendingAssignments: pendingAssignments.map((item) => attachSubject(item, subjectById)),
+    upcomingExams: upcomingExams.map((item) => attachSubject(item, subjectById)),
     attendanceSummary,
-    todayStudySessions: todayStudySessions.map(serializeLean),
-    unreadNotifications,
+    todayStudySessions: todayStudySessions.map((item) => attachSubject(item, subjectById)),
+    unreadNotifications: unreadResult.count,
     stats: {
       pendingCount,
       upcomingExamCount,
-      documentCount,
+      documentCount: documentResult.count,
       todayStudyMinutes,
     },
   };
 
-  await setCache(cacheKey, dashboard, env.REDIS_CACHE_TTL_DASHBOARD);
+  if (unreadResult.ok && documentResult.ok) {
+    await setCache(cacheKey, dashboard, env.REDIS_CACHE_TTL_DASHBOARD);
+  }
   return dashboard;
 }

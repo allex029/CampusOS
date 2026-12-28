@@ -136,7 +136,7 @@ export async function getAttendanceSummary(userId, threshold) {
   const resolvedThreshold = threshold ?? env.ATTENDANCE_WARN_THRESHOLD;
   const cacheKey = buildAttendanceKey(userId);
   const cached = await getCache(cacheKey);
-  if (cached) return cached;
+  if (cached && cached.threshold === resolvedThreshold) return cached;
 
   const userObjectId = toObjectId(userId);
   const [subjects, aggRows] = await Promise.all([

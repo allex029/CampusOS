@@ -35,6 +35,7 @@ export async function updateMe(req, res, next) {
     }
 
     const previousThreshold = req.user.attendanceThreshold;
+    const previousTimezone = req.user.timezone;
     const updated = await User.findByIdAndUpdate(
       req.user.id,
       { $set: updates },
@@ -48,10 +49,13 @@ export async function updateMe(req, res, next) {
     const thresholdChanged =
       updates.attendanceThreshold !== undefined &&
       updated.attendanceThreshold !== previousThreshold;
+    const timezoneChanged =
+      updates.timezone !== undefined && updated.timezone !== previousTimezone;
 
-    if (thresholdChanged) {
+    if (thresholdChanged || timezoneChanged) {
+      const scopes = thresholdChanged ? ['attendance', 'dashboard'] : ['dashboard'];
       try {
-        await invalidateUserCaches(req.user.id, ['attendance', 'dashboard']);
+        await invalidateUserCaches(req.user.id, scopes);
       } catch (cacheErr) {
         logger.warn({ err: cacheErr, userId: req.user.id }, 'Failed to invalidate user caches');
       }

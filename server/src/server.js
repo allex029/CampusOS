@@ -2,6 +2,8 @@ import http from 'node:http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { connectDB, disconnectDB } from './config/db.js';
+import { closeQueues } from './services/queue.service.js';
+import { closeRedis } from './services/redis.service.js';
 import { createApp } from './app.js';
 
 let server;
@@ -32,6 +34,9 @@ async function shutdown(signal) {
     await embeddedWorkerCleanup().catch((err) =>
       logger.error({ err }, 'Error stopping embedded workers'),
     );
+  } else {
+    await closeQueues().catch((err) => logger.error({ err }, 'Error closing queues'));
+    await closeRedis().catch((err) => logger.error({ err }, 'Error closing Redis connections'));
   }
   if (server) {
     await new Promise((resolve) => server.close(resolve));
