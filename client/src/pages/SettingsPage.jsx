@@ -25,6 +25,7 @@ export function SettingsPage() {
   const [semester, setSemester] = useState('');
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
   const [attendanceThreshold, setAttendanceThreshold] = useState('75');
+  const [useGeneralFallback, setUseGeneralFallback] = useState(true);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -34,6 +35,7 @@ export function SettingsPage() {
       setSemester(profile.semester || '');
       setTimezone(profile.timezone || DEFAULT_TIMEZONE);
       setAttendanceThreshold(String(profile.attendanceThreshold ?? 75));
+      setUseGeneralFallback(profile.useGeneralFallback !== false);
     }
   }, [profile]);
 
@@ -67,6 +69,7 @@ export function SettingsPage() {
         semester: semester.trim(),
         timezone,
         attendanceThreshold: Math.round(threshold),
+        useGeneralFallback,
       });
       toast.success('Settings saved.');
     } catch (err) {
@@ -172,6 +175,26 @@ export function SettingsPage() {
                   </div>
                 </Field>
               </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-700/40 bg-[#0b1120]/50 px-4 py-3 text-sm text-slate-200">
+                <div>
+                  <p className="font-medium text-white">
+                    Use general AI when notes don&apos;t have the answer
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    When enabled, PDF chat falls back to general model knowledge (clearly labelled
+                    and without page citations) if your notes do not cover a question.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={useGeneralFallback}
+                  checked={useGeneralFallback}
+                  onChange={(e) => setUseGeneralFallback(e.target.checked)}
+                  className="h-4 w-4 shrink-0 cursor-pointer accent-[#8b5cf6]"
+                />
+              </label>
 
               {formError && (
                 <p

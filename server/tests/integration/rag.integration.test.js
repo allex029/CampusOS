@@ -24,8 +24,25 @@ vi.mock('../../src/services/cache.service.js', () => ({
   pingRedis: vi.fn(async () => true),
   buildDashboardKey: (userId) => `campusos:dash:${userId}`,
   buildAttendanceKey: (userId) => `campusos:att:${userId}`,
-  buildAnswerKey: ({ userId, scopeHash, docVersion, normalizedQuestion, model, promptVersion }) =>
-    `campusos:ans:${userId}:${scopeHash}:${docVersion}:${normalizedQuestion}:${model}:${promptVersion}`,
+  buildAnswerKey: ({
+    userId,
+    scopeHash,
+    docVersion,
+    normalizedQuestion,
+    model,
+    promptVersion,
+    answerMode,
+    useGeneralFallback,
+  }) => {
+    const mode =
+      answerMode ??
+      (typeof useGeneralFallback === 'boolean'
+        ? useGeneralFallback
+          ? 'fb-on'
+          : 'fb-off'
+        : 'fb-on');
+    return `campusos:ans:${userId}:${scopeHash}:${docVersion}:${normalizedQuestion}:${model}:${promptVersion}:${mode}`;
+  },
 }));
 
 vi.mock('../../src/services/reminder.service.js', () => ({
@@ -140,6 +157,7 @@ import ragRoutes from '../../src/routes/rag.routes.js';
 import { errorHandler, notFoundHandler } from '../../src/middleware/errorHandler.js';
 import { Document } from '../../src/models/Document.js';
 import { DocumentSummary } from '../../src/models/DocumentSummary.js';
+import { SummaryJob } from '../../src/models/SummaryJob.js';
 import { Flashcard } from '../../src/models/Flashcard.js';
 import { McqSet } from '../../src/models/McqSet.js';
 import { Notification } from '../../src/models/Notification.js';
@@ -354,6 +372,7 @@ function wireInMemoryMongoMocks() {
   bindModel(Message, messagesStore, 'Message');
   vi.spyOn(McqSet, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
   vi.spyOn(DocumentSummary, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
+  vi.spyOn(SummaryJob, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
   vi.spyOn(Flashcard, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
   vi.spyOn(Notification, 'create').mockImplementation(async (doc) => ({
     ...doc,
@@ -590,7 +609,16 @@ describe('RAG pipeline integration tests', () => {
     // 6. Chat with grounded answer & server-side citations
     const groqCreate = vi.fn().mockResolvedValue({
       model: 'openai/gpt-oss-20b',
-      choices: [{ message: { content: 'Deadlock needs four Coffman conditions.' } }],
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              status: 'sufficient',
+              answer: 'Deadlock requires mutual exclusion, hold and wait, no preemption, and circular wait.',
+            }),
+          },
+        },
+      ],
     });
     setGroqClientForTests({ chat: { completions: { create: groqCreate } } });
 
@@ -603,6 +631,7 @@ describe('RAG pipeline integration tests', () => {
       });
     expect(chatRes1.status).toBe(200);
     expect(chatRes1.body.data.message.cached).toBe(false);
+    expect(chatRes1.body.data.message.answerSource).toBe('notes');
     expect(chatRes1.body.data.message.insufficientContext).toBe(false);
     expect(chatRes1.body.data.message.citations[0]).toMatchObject({
       documentId: docId,
@@ -624,10 +653,15 @@ describe('RAG pipeline integration tests', () => {
       });
     expect(chatRes2.status).toBe(200);
     expect(chatRes2.body.data.message.cached).toBe(true);
+    expect(chatRes2.body.data.message.answerSource).toBe('notes');
     expect(groqCreate).toHaveBeenCalledTimes(1);
 
-    // 8. Insufficient context skips Groq completely
-    const insuffRes = await request(app)
+    // 8. Off-topic question with fallback ON (default) returns general answer with NO citations
+    groqCreate.mockResolvedValueOnce({
+      model: 'openai/gpt-oss-20b',
+      choices: [{ message: { content: 'General knowledge answer about pancakes.' } }],
+    });
+    const generalRes = await request(app)
       .post('/api/v1/chat')
       .set('x-test-user-id', String(userA))
       .send({
@@ -635,10 +669,15 @@ describe('RAG pipeline integration tests', () => {
         question: 'What is a pancake recipe unrelated to class?',
         scope: { type: 'all' },
       });
-    expect(insuffRes.status).toBe(200);
-    expect(insuffRes.body.data.message.insufficientContext).toBe(true);
-    expect(insuffRes.body.data.message.citations).toEqual([]);
-    expect(groqCreate).toHaveBeenCalledTimes(1);
+    expect(generalRes.status).toBe(200);
+    expect(generalRes.body.data.message.answerSource).toBe('general');
+    expect(generalRes.body.data.message.insufficientContext).toBe(false);
+    expect(generalRes.body.data.message.citations).toEqual([]);
+    expect(groqCreate).toHaveBeenCalledTimes(2);
+    // General call must NEVER include document text
+    const generalCallPayload = JSON.stringify(groqCreate.mock.calls[1][0].messages);
+    expect(generalCallPayload).not.toContain('os-notes.pdf');
+    expect(generalCallPayload).not.toContain('mutual exclusion');
 
     // 9. User B cannot scope chat to User A's document or read User A's chat
     const crossScopeRes = await request(app)

@@ -75,6 +75,37 @@ const documentSummarySchema = new mongoose.Schema(
       required: true,
       default: '',
     },
+    totalDocPages: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    pagesCovered: {
+      type: String,
+      default: '',
+    },
+    textlessPages: {
+      type: [Number],
+      default: [],
+    },
+    callCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    tokensUsed: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    promptVersion: {
+      type: String,
+      default: 'v2',
+    },
+    docVersion: {
+      type: String,
+      default: '',
+    },
   },
   {
     collection: 'document_summaries',

@@ -3,7 +3,14 @@ import { invalidateUserCaches } from '../services/cache.service.js';
 import { logger } from '../config/logger.js';
 import { Errors } from '../utils/AppError.js';
 
-const ALLOWED_PROFILE_FIELDS = ['name', 'course', 'semester', 'timezone', 'attendanceThreshold'];
+const ALLOWED_PROFILE_FIELDS = [
+  'name',
+  'course',
+  'semester',
+  'timezone',
+  'attendanceThreshold',
+  'useGeneralFallback',
+];
 
 export async function getMe(req, res, next) {
   try {

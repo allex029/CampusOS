@@ -28,6 +28,10 @@ export function buildAttendanceKey(userId) {
   return `campusos:att:${String(userId)}`;
 }
 
+export function buildSummaryKey({ userId, docVersion, startPage, endPage, model, promptVersion }) {
+  return `campusos:sum:${String(userId)}:${String(docVersion || '1')}:${startPage}-${endPage}:${model}:${promptVersion}`;
+}
+
 export function buildAnswerKey({
   userId,
   scopeHash,
@@ -38,6 +42,8 @@ export function buildAnswerKey({
   questionHash,
   model,
   promptVersion,
+  answerMode,
+  useGeneralFallback,
 }) {
   const version = docVersion ?? ragDocVersion ?? 1;
   let qHash;
@@ -48,7 +54,10 @@ export function buildAnswerKey({
   } else {
     qHash = hashQuestion(normalizedQuestion ?? question ?? '');
   }
-  return `campusos:ans:${String(userId)}:${scopeHash}:${version}:${qHash}:${model}:${promptVersion}`;
+  const mode =
+    answerMode ??
+    (typeof useGeneralFallback === 'boolean' ? (useGeneralFallback ? 'fb-on' : 'fb-off') : 'fb-on');
+  return `campusos:ans:${String(userId)}:${scopeHash}:${version}:${qHash}:${model}:${promptVersion}:${mode}`;
 }
 
 function getReadyCacheClient() {

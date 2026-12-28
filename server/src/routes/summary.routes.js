@@ -5,12 +5,17 @@ import { validate, validateObjectIdParam } from '../middleware/validate.js';
 import {
   generateSummaryBodySchema,
   listSummariesQuerySchema,
+  listSummaryJobsQuerySchema,
 } from '../validators/summary.validator.js';
 import {
+  cancelSummaryJobHandler,
   deleteSummary,
   generateDocumentSummary,
   getSummary,
+  getSummaryJobStatus,
   listSummaries,
+  listSummaryJobs,
+  retrySummaryJobHandler,
 } from '../controllers/summary.controller.js';
 
 const router = Router();
@@ -27,6 +32,33 @@ router.post(
   validate({ body: generateSummaryBodySchema }),
   generateDocumentSummary,
 );
+
+// Job status/control routes MUST be registered before /summaries/:id
+router.get(
+  '/summaries/jobs',
+  ensureAuthenticated,
+  validate({ query: listSummaryJobsQuerySchema }),
+  listSummaryJobs,
+);
+router.get(
+  '/summaries/jobs/:jobId',
+  ensureAuthenticated,
+  validateObjectIdParam('jobId'),
+  getSummaryJobStatus,
+);
+router.post(
+  '/summaries/jobs/:jobId/cancel',
+  ensureAuthenticated,
+  validateObjectIdParam('jobId'),
+  cancelSummaryJobHandler,
+);
+router.post(
+  '/summaries/jobs/:jobId/retry',
+  ensureAuthenticated,
+  validateObjectIdParam('jobId'),
+  retrySummaryJobHandler,
+);
+
 router.get(
   '/summaries',
   ensureAuthenticated,

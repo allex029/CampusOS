@@ -1,10 +1,12 @@
 export const QUEUE_NAMES = Object.freeze({
   DOCUMENT_INGESTION: 'document-ingestion',
+  DOCUMENT_SUMMARIES: 'document-summaries',
   REMINDERS: 'reminders',
 });
 
 export const JOB_NAMES = Object.freeze({
   INGEST_PDF: 'ingest-pdf',
+  SUMMARIZE_PDF: 'summarize-pdf',
   SEND_REMINDER: 'send-reminder',
 });
 
@@ -16,6 +18,8 @@ export const NOTIFICATION_TYPES = Object.freeze({
   STUDY_SESSION_SOON: 'study_session_soon',
   DOCUMENT_READY: 'document_ready',
   DOCUMENT_FAILED: 'document_failed',
+  SUMMARY_READY: 'summary_ready',
+  SUMMARY_FAILED: 'summary_failed',
 });
 
 export const REMINDER_OFFSETS_MS = Object.freeze({
@@ -44,6 +48,10 @@ export const DEFAULT_JOB_OPTIONS = Object.freeze({
     backoff: Object.freeze({ type: 'exponential', delay: 2000 }),
     ...RETENTION_POLICIES,
   }),
+  documentSummaries: Object.freeze({
+    attempts: 1, // Summary worker manages resumable pacing, pauses, and retry-after explicitly
+    ...RETENTION_POLICIES,
+  }),
   reminders: Object.freeze({
     attempts: 3,
     backoff: Object.freeze({ type: 'exponential', delay: 5000 }),
@@ -53,6 +61,10 @@ export const DEFAULT_JOB_OPTIONS = Object.freeze({
 
 export function buildIngestionJobId(documentId) {
   return `ingest-${String(documentId)}`;
+}
+
+export function buildSummaryJobId(summaryJobId) {
+  return `sum-${String(summaryJobId)}`;
 }
 
 export function buildReminderJobId({ userId, sourceType, sourceId, type }) {

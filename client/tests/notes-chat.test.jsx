@@ -3,8 +3,16 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NotesChatPage } from '../src/pages/NotesChatPage.jsx';
 import { academicApi } from '../src/api/academic.api.js';
+import { authApi } from '../src/api/auth.api.js';
 import { ragApi } from '../src/api/rag.api.js';
 import { renderWithProviders } from './test-utils.jsx';
+
+vi.mock('../src/api/auth.api.js', () => ({
+  authApi: {
+    getMe: vi.fn(),
+    updateMe: vi.fn(),
+  },
+}));
 
 vi.mock('../src/api/academic.api.js', () => ({
   academicApi: {
@@ -188,5 +196,83 @@ describe('NotesChatPage', () => {
     await user.click(screen.getByRole('button', { name: /^add subject$/i }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(/manage subjects/i);
+  });
+
+  it('renders general-knowledge badge without yellow warning/citations, mixed split sections, and persists fallback toggle', async () => {
+    const user = userEvent.setup();
+    authApi.updateMe.mockResolvedValueOnce({
+      data: { id: 'u1', name: 'Test', email: 't@e.com', useGeneralFallback: false },
+    });
+    ragApi.listChats.mockResolvedValue({
+      data: [{ id: 'chat-mix', title: 'Python & AI/ML' }],
+    });
+    ragApi.getChat.mockResolvedValue({
+      data: {
+        chat: { id: 'chat-mix', title: 'Python & AI/ML' },
+        messages: [
+          {
+            id: 'm-gen',
+            question: 'why python is required in aiml',
+            answer: 'Python has a rich ecosystem of numerical and ML libraries.',
+            answerSource: 'general',
+            citations: [],
+            insufficientContext: false,
+            cached: false,
+            model: 'openai/gpt-oss-20b',
+            createdAt: '2026-12-28T15:00:00.000Z',
+          },
+          {
+            id: 'm-mix',
+            question: 'Compare Python libraries and decision tree metrics',
+            answer: 'mixed',
+            answerSource: 'mixed',
+            notesAnswer: 'Decision trees split using Entropy or Gini Impurity.',
+            generalAnswer: 'Python offers scikit-learn and PyTorch for fast prototyping.',
+            citations: [
+              {
+                documentId: 'doc1',
+                documentName: 'OS_Lecture_3.pdf',
+                page: 4,
+                chunkIndex: 10,
+                score: 0.72,
+                excerpt: 'Gini impurity is used by default in CART classifiers.',
+              },
+            ],
+            insufficientContext: false,
+            cached: false,
+            model: 'openai/gpt-oss-20b',
+            createdAt: '2026-12-28T15:01:00.000Z',
+          },
+        ],
+      },
+    });
+
+    renderWithProviders(<NotesChatPage />);
+    await screen.findByText('OS_Lecture_3.pdf');
+
+    await user.selectOptions(screen.getByLabelText(/^conversation$/i, { selector: 'select' }), 'chat-mix');
+
+    // General answer shows disclaimer badge and NO yellow warning box
+    expect(await screen.findByText('Python has a rich ecosystem of numerical and ML libraries.')).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/general ai answer, not from your notes\. verify before using in exams\./i),
+    ).toHaveLength(2);
+    expect(screen.queryByText(/insufficient context found in your selected notes/i)).not.toBeInTheDocument();
+
+    // Mixed answer shows both separate sections + citation only for notes section
+    expect(screen.getByText('From your notes')).toBeInTheDocument();
+    expect(screen.getByText('Decision trees split using Entropy or Gini Impurity.')).toBeInTheDocument();
+    expect(screen.getByText('Python offers scikit-learn and PyTorch for fast prototyping.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /OS_Lecture_3\.pdf.*p\.4/i })).toHaveLength(1);
+
+    // Toggle general fallback off -> persists via PATCH /me
+    const toggle = screen.getByRole('switch', {
+      name: /use general ai when notes don't have the answer/i,
+    });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(authApi.updateMe).toHaveBeenCalledWith({ useGeneralFallback: false });
+    });
   });
 });

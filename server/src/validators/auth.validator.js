@@ -44,5 +44,6 @@ export const updateProfileSchema = z
       .min(1, 'Attendance threshold must be at least 1')
       .max(100, 'Attendance threshold must be at most 100')
       .optional(),
+    useGeneralFallback: z.boolean().optional(),
   })
   .strict();

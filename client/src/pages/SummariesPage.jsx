@@ -1,21 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   BookOpen,
+  CheckCircle2,
+  Clock,
   FileText,
   Layers,
   ListChecks,
   Loader2,
+  PauseCircle,
+  RotateCcw,
   Sparkles,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDocumentsQuery } from '../hooks/useRag.js';
 import {
+  useCancelSummaryJob,
   useDeleteSummary,
   useGenerateSummary,
+  useRetrySummaryJob,
   useSummariesQuery,
+  useSummaryJobsQuery,
 } from '../hooks/useSummaries.js';
 import { formatDateTime } from '../utils/date.js';
 import { cn, extractErrorMessage } from '../utils/format.js';
@@ -30,6 +39,73 @@ function formatPageRange(startPage, endPage) {
   if (!startPage) return 'All pages';
   if (!endPage || startPage === endPage) return `Page ${startPage}`;
   return `Pages ${startPage}–${endPage}`;
+}
+
+function formatPagesCovered(item) {
+  if (item.pagesCovered) return `Pages covered: ${item.pagesCovered}`;
+  const base =
+    item.startPage === item.endPage
+      ? `${item.startPage}`
+      : `${item.startPage}-${item.endPage}`;
+  if (item.totalDocPages > 0) return `Pages covered: ${base} of ${item.totalDocPages}`;
+  return `Pages covered: ${base}`;
+}
+
+function formatEta(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  if (s === 0) return 'Almost done';
+  if (s < 60) return `~${s}s remaining`;
+  const mins = Math.ceil(s / 60);
+  return `~${mins} min remaining`;
+}
+
+function JobStatusBadge({ status, phase }) {
+  if (status === 'queued') {
+    return (
+      <Badge tone="purple">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        Queued
+      </Badge>
+    );
+  }
+  if (status === 'processing') {
+    return (
+      <Badge tone="blue">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        {phase === 'reducing' ? 'Combining' : 'Summarizing'}
+      </Badge>
+    );
+  }
+  if (status === 'paused') {
+    return (
+      <Badge tone="amber">
+        <PauseCircle className="h-3 w-3" aria-hidden="true" />
+        Paused
+      </Badge>
+    );
+  }
+  if (status === 'completed') {
+    return (
+      <Badge tone="emerald">
+        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+        Completed
+      </Badge>
+    );
+  }
+  if (status === 'cancelled') {
+    return (
+      <Badge tone="slate">
+        <XCircle className="h-3 w-3" aria-hidden="true" />
+        Cancelled
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="rose">
+      <XCircle className="h-3 w-3" aria-hidden="true" />
+      Failed
+    </Badge>
+  );
 }
 
 export function SummariesPage() {
@@ -86,8 +162,27 @@ export function SummariesPage() {
     refetch: refetchSummaries,
   } = useSummariesQuery(summaryParams);
 
+  const { data: jobsRes, refetch: refetchJobs } = useSummaryJobsQuery({ limit: 15 });
+  const jobs = useMemo(() => jobsRes?.data || [], [jobsRes]);
+  const visibleJobs = useMemo(
+    () => jobs.filter((j) => ['queued', 'processing', 'paused', 'failed', 'cancelled'].includes(j.status)),
+    [jobs],
+  );
+
+  // Refresh saved summaries automatically when an active background job finishes
+  const prevActiveCountRef = useRef(0);
+  useEffect(() => {
+    const activeCount = jobs.filter((j) => ['queued', 'processing'].includes(j.status)).length;
+    if (prevActiveCountRef.current > 0 && activeCount < prevActiveCountRef.current) {
+      refetchSummaries();
+    }
+    prevActiveCountRef.current = activeCount;
+  }, [jobs, refetchSummaries]);
+
   const summaries = summariesRes?.data || [];
   const generateSummary = useGenerateSummary();
+  const cancelJob = useCancelSummaryJob();
+  const retryJob = useRetrySummaryJob();
   const deleteSummary = useDeleteSummary();
 
   function handleScopeChange(nextScope) {
@@ -151,14 +246,41 @@ export function SummariesPage() {
     }
 
     try {
-      const created = await generateSummary.mutateAsync(payload);
-      setLastGeneratedId(created?.id || null);
+      const createdJob = await generateSummary.mutateAsync(payload);
+      if (createdJob?.status === 'completed' && createdJob?.summaryId) {
+        setLastGeneratedId(createdJob.summaryId);
+        toast.success(
+          createdJob.cached ? 'Loaded cached summary.' : 'Summary generated and saved.',
+        );
+      } else {
+        toast.success(
+          'Summary job queued! You can leave this page and we will notify you when it is ready.',
+        );
+      }
       if (filterDocId && filterDocId !== activeDocId) {
         setFilterDocId('');
       }
-      toast.success('Summary generated and saved.');
+      refetchJobs();
     } catch (err) {
-      setFormError(extractErrorMessage(err, 'Failed to generate document summary.'));
+      setFormError(extractErrorMessage(err, 'Failed to start document summary.'));
+    }
+  }
+
+  async function handleCancelJob(jobId) {
+    try {
+      await cancelJob.mutateAsync(jobId);
+      toast.success('Summary job cancelled.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not cancel summary job.'));
+    }
+  }
+
+  async function handleRetryJob(jobId) {
+    try {
+      await retryJob.mutateAsync(jobId);
+      toast.success('Resuming summary job from last finished batch.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not resume summary job.'));
     }
   }
 
@@ -182,8 +304,8 @@ export function SummariesPage() {
         <div>
           <h2 className="text-lg font-semibold text-white">Document Summaries</h2>
           <p className="text-xs text-slate-400">
-            Generate structured summaries and key takeaways from your processed PDFs using chunked
-            map-reduce synthesis.
+            Summarize PDFs of any length in paced background batches with automatic resume and
+            notifications when ready.
           </p>
         </div>
         <Link
@@ -198,7 +320,7 @@ export function SummariesPage() {
       <Card>
         <CardHeader
           title="Generate Summary"
-          subtitle="Choose a ready document and summarize either the whole PDF or a specific page range."
+          subtitle="Choose a ready document and summarize either the whole PDF or any page range."
         />
         <div className="p-5">
           {docsLoading ? (
@@ -293,9 +415,9 @@ export function SummariesPage() {
                   <p className="text-xs text-slate-400">
                     {scope === 'whole'
                       ? selectedDoc
-                        ? `Summarizes all ${selectedDoc.pageCount} pages.`
+                        ? `Summarizes all ${selectedDoc.pageCount} pages with no batch cap.`
                         : 'Summarizes the full document.'
-                      : 'Pick a focused range for long PDFs.'}
+                      : 'Choose any valid start and end page.'}
                   </p>
                 </fieldset>
               </div>
@@ -349,26 +471,142 @@ export function SummariesPage() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div aria-live="polite" className="min-h-[20px]">
-                  {generateSummary.isPending && (
-                    <span
-                      role="status"
-                      className="inline-flex items-center gap-2 text-xs text-blue-300"
-                    >
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Processing document chunks with map-reduce synthesis...
-                    </span>
-                  )}
-                </div>
+                <p className="text-xs text-slate-400">
+                  Runs in the background — you can leave this page and we&apos;ll notify you when
+                  ready.
+                </p>
                 <Button type="submit" loading={generateSummary.isPending}>
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  {generateSummary.isPending ? 'Summarizing chunks...' : 'Generate Summary'}
+                  {generateSummary.isPending ? 'Queueing job...' : 'Generate Summary'}
                 </Button>
               </div>
             </form>
           )}
         </div>
       </Card>
+
+      {/* Active / Paused / Recent Summary Jobs */}
+      {visibleJobs.length > 0 && (
+        <div className="space-y-3" aria-label="Summary jobs">
+          <h3 className="text-base font-semibold text-white">Summary Jobs</h3>
+          <div className="space-y-3">
+            {visibleJobs.map((job) => {
+              const total = Math.max(0, job.totalBatches || 0);
+              const done = Math.min(total, job.completedBatches || 0);
+              const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+              const isActive = job.status === 'queued' || job.status === 'processing';
+              const canRetry = ['paused', 'failed', 'cancelled'].includes(job.status);
+
+              return (
+                <Card key={job.id || job.jobId} className="p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <FileText className="h-4 w-4 shrink-0 text-blue-400" aria-hidden="true" />
+                        <span className="truncate text-sm font-semibold text-white">
+                          {job.documentName}
+                        </span>
+                        <JobStatusBadge status={job.status} phase={job.phase} />
+                        <Badge tone="slate">
+                          {formatPageRange(job.startPage, job.endPage)}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-300">
+                        {total > 0 ? `Batch ${done} of ${total}` : 'Preparing batches...'}
+                        {isActive && total > 0 && (
+                          <span className="ml-2 text-slate-400">
+                            <Clock className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                            {formatEta(job.estimatedRemainingSeconds)}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isActive && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleCancelJob(job.id || job.jobId)}
+                          loading={cancelJob.isPending}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                      {canRetry && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleRetryJob(job.id || job.jobId)}
+                          loading={retryJob.isPending}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          {job.status === 'paused' ? 'Resume' : 'Retry'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Progress bar */}
+                  {total > 0 && (
+                    <div className="mt-3">
+                      <div
+                        role="progressbar"
+                        aria-valuenow={percent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`Summary progress for ${job.documentName}`}
+                        className="h-2 w-full overflow-hidden rounded-full bg-slate-800"
+                      >
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-all duration-300',
+                            job.status === 'paused'
+                              ? 'bg-amber-400'
+                              : job.status === 'failed'
+                                ? 'bg-rose-500'
+                                : 'bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6]',
+                          )}
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {job.status === 'paused' && (
+                    <p
+                      role="status"
+                      className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-200"
+                    >
+                      <PauseCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+                      <span>
+                        {job.error || 'Summary paused while respecting Groq rate limits.'}
+                        {job.resumeAt && (
+                          <>
+                            {' '}
+                            Can resume at{' '}
+                            <strong>{formatDateTime(job.resumeAt, timezone)}</strong>. Finished
+                            batches ({done}/{total}) are saved.
+                          </>
+                        )}
+                      </span>
+                    </p>
+                  )}
+
+                  {job.status === 'failed' && job.error && (
+                    <p
+                      role="alert"
+                      className="mt-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-xs text-rose-200"
+                    >
+                      {job.error}
+                    </p>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -416,7 +654,8 @@ export function SummariesPage() {
           <div className="space-y-4">
             {summaries.map((item) => {
               const isNew = item.id === lastGeneratedId;
-              const chunkLabel = `${item.chunkCount} ${item.chunkCount === 1 ? 'chunk' : 'chunks'}`;
+              const chunkLabel = `${item.chunkCount} ${item.chunkCount === 1 ? 'batch' : 'batches'}`;
+              const textless = Array.isArray(item.textlessPages) ? item.textlessPages : [];
               return (
                 <Card
                   key={item.id}
@@ -438,13 +677,17 @@ export function SummariesPage() {
                         <Badge tone={item.scope === 'range' ? 'purple' : 'blue'}>
                           {item.scope === 'range' ? 'Page range' : 'Whole document'}
                         </Badge>
-                        <Badge tone="slate">
-                          {formatPageRange(item.startPage, item.endPage)}
-                        </Badge>
+                        <Badge tone="slate">{formatPagesCovered(item)}</Badge>
                         <Badge tone="emerald">
                           <Layers className="h-3 w-3" aria-hidden="true" />
                           {chunkLabel}
                         </Badge>
+                        {item.callCount > 0 && (
+                          <Badge tone="slate">
+                            {item.callCount} {item.callCount === 1 ? 'call' : 'calls'}
+                            {item.tokensUsed > 0 ? ` · ${item.tokensUsed} tokens` : ''}
+                          </Badge>
+                        )}
                         {item.model && <Badge tone="slate">{item.model}</Badge>}
                       </div>
                     </div>
@@ -464,6 +707,19 @@ export function SummariesPage() {
                       </Button>
                     </div>
                   </div>
+
+                  {textless.length > 0 && (
+                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-200">
+                      <AlertTriangle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Pages with no extractable text (not summarized):{' '}
+                        <strong>{textless.join(', ')}</strong>
+                      </span>
+                    </div>
+                  )}
 
                   <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-200">
                     {item.summary}

@@ -61,6 +61,19 @@ const messageSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    answerSource: {
+      type: String,
+      enum: ['notes', 'general', 'mixed'],
+      default: 'notes',
+    },
+    notesAnswer: {
+      type: String,
+      default: null,
+    },
+    generalAnswer: {
+      type: String,
+      default: null,
+    },
     citations: {
       type: [citationSchema],
       default: [],

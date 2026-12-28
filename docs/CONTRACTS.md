@@ -75,6 +75,7 @@ All schemas use `{ timestamps: true }` (`createdAt`, `updatedAt`) and `toJSON` t
 | `timezone` | String | default `"Asia/Kolkata"`, valid IANA string |
 | `attendanceThreshold` | Number | default `75`, min `1`, max `100` |
 | `ragDocVersion` | Number | default `1` (incremented whenever user uploads/deletes/completes a document, used in answer cache key) |
+| `useGeneralFallback` | Boolean | default `true` (when `true`, PDF chat falls back to general model knowledge when notes don't answer) |
 
 ### 2.2 Subject (`subjects`)
 | Field | Type | Constraints / Notes |
@@ -162,7 +163,10 @@ All schemas use `{ timestamps: true }` (`createdAt`, `updatedAt`) and `toJSON` t
 | `scope` | Object | `{ type: "all" \| "subject" \| "document", subjectId?: ObjectId, documentId?: ObjectId }` |
 | `question` | String | required, max 2000 |
 | `answer` | String | required |
-| `citations` | Array | `[{ documentId: String, documentName: String, page: Number, chunkIndex: Number, score: Number, excerpt: String }]` |
+| `answerSource` | String enum | `"notes" \| "general" \| "mixed"`, default `"notes"` |
+| `notesAnswer` | String | nullable; populated when `answerSource === "mixed"` |
+| `generalAnswer` | String | nullable; populated when `answerSource === "mixed"` |
+| `citations` | Array | `[{ documentId: String, documentName: String, page: Number, chunkIndex: Number, score: Number, excerpt: String }]` (ALWAYS `[]` when `answerSource === "general"`) |
 | `insufficientContext` | Boolean | default `false` |
 | `cached` | Boolean | default `false` |
 | `model` | String | model used for generation |
@@ -194,7 +198,7 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
 
 ### User Profile (Track A)
 - `GET /me` → `{ data: User }`
-- `PATCH /me` → body: `{ name?, course?, semester?, timezone?, attendanceThreshold? }` → `{ data: User }`
+- `PATCH /me` → body: `{ name?, course?, semester?, timezone?, attendanceThreshold?, useGeneralFallback? }` → `{ data: User }`
 
 ### Academic (Track B)
 - `GET /subjects` (paginated, search `q`)
@@ -276,9 +280,12 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
 ### Cache Keys
 - Dashboard: `campusos:dash:{userId}` (TTL: `REDIS_CACHE_TTL_DASHBOARD` = 120s)
 - Attendance summary: `campusos:att:{userId}` (TTL: `REDIS_CACHE_TTL_ATTENDANCE` = 300s)
-- RAG Answer: `campusos:ans:{userId}:{scopeHash}:{ragDocVersion}:{sha256(normalizedQuestion)}:{model}:{promptVersion}` (TTL: `REDIS_CACHE_TTL_ANSWER` = 3600s)
+- RAG Answer: `campusos:ans:{userId}:{scopeHash}:{ragDocVersion}:{sha256(normalizedQuestion)}:{model}:{promptVersion}:{answerMode}` (TTL: `REDIS_CACHE_TTL_ANSWER` = 3600s)
   - `normalizedQuestion`: lowercase, trimmed, collapsed whitespace, stripped trailing punctuation.
   - `scopeHash`: canonical string (`all`, `subject:<id>`, or `document:<id>`).
+  - `promptVersion`: default `"v2"` (structured notes JSON + general-knowledge fallback).
+  - `answerMode`: `"fb-on"` when `useGeneralFallback` is `true`, `"fb-off"` when `false`.
+- Document Summary: `campusos:sum:{userId}:{docVersion}:{startPage}-{endPage}:{model}:{promptVersion}` (TTL: `REDIS_CACHE_TTL_SUMMARY` = 86400s)
 
 ### Cache Invalidation Triggers
 - Write to `assignments`, `exams`, `study-sessions`, `subjects`, `notifications` → delete `campusos:dash:{userId}`
@@ -296,6 +303,11 @@ All endpoints except `/health` and `/ready` require `Authorization: Bearer <Fire
    - Payload: `{ userId: string, sourceType: "assignment" | "exam" | "study_session", sourceId: string, type: string, title: string, body: string, scheduledFor: string }`
    - Stable jobId: `rem-${userId}-${sourceType}-${sourceId}-${type}` (replaced/removed when deadline changes or record is deleted!)
    - Retries: `3`, exponential backoff (`5000ms`)
+3. **`document-summaries`**
+   - Job name: `summarize-pdf`
+   - Payload: `{ summaryJobId: string, userId: string, documentId: string }`
+   - Stable jobId: `summary-${summaryJobId}`
+   - Retries: `1` (resumable pacing & 429/daily-quota pause handled in job state via `summary_jobs`)
 
 ---
 
@@ -345,27 +357,18 @@ All stretch endpoints require `Authorization: Bearer <Firebase ID Token>`, enfor
 - `POST /mcqs/:id/score` → body: `{ answers: int[] (0..3 or -1 skipped) }` → `200 { data: { mcqSetId, score, total, percentage, results: [{ index, selectedIndex, correctIndex, isCorrect, page, explanation }], attempt } }`
 - `DELETE /mcqs/:id` → `200 { data: { id, deleted: true } }`
 
-### 7.2 Document Summaries (`document_summaries`)
-| Field | Type | Constraints / Notes |
-|---|---|---|
-| `userId` | ObjectId (User) | required, indexed |
-| `documentId` | ObjectId (Document) | required, indexed |
-| `documentName` | String | required |
-| `scope` | String enum | `"whole" \| "range"` |
-| `startPage` | Number | required, int ≥ 1 |
-| `endPage` | Number | required, int ≥ `startPage` |
-| `summary` | String | required (synthesized markdown/plain text) |
-| `keyPoints` | [String] | concise bullet list |
-| `chunkCount` | Number | number of map chunks processed |
-| `model` | String | model used |
-| **Indexes** | | `{ userId: 1, documentId: 1, createdAt: -1 }` |
+### 7.2 Document Summaries (`document_summaries` & `summary_jobs`)
+Uncapped, token-aware, resumable **BullMQ** pipeline (`document-summaries` queue, `summarize-pdf` job, `concurrency: 1`) using a **shared Redis-backed Groq RPM/TPM/RPD/TPD limiter** that reserves headroom for interactive chat/MCQ/flashcards. Partial summaries are combined hierarchically so every merge fits within the model TPM limit. Finished batches and reduce levels are persisted to `summary_jobs` so retries, 429 pauses, and restarts resume without redoing finished work.
 
 **Endpoints (`/api/v1`):**
-- `POST /summaries/generate` (rate limited) → body: `{ documentId, scope?: "whole" | "range" (default "whole"), startPage?: int ≥ 1, endPage?: int ≥ startPage }` → `201 { data: DocumentSummary }`
-  - *Chunking rule:* Respects Groq free-tier TPM (`8,000` TPM on `openai/gpt-oss-20b`). Processes page-bounded text in batches (~2,500 chars/chunk max) with bounded map-reduce synthesis when multiple batches are needed.
-- `GET /summaries` (paginated; filter: `documentId`) → `{ data: DocumentSummary[], pagination }`
-- `GET /summaries/:id` → `{ data: DocumentSummary }`
-- `DELETE /summaries/:id` → `200 { data: { id, deleted: true } }`
+- `POST /summaries/generate` (rate limited) -> body: `{ documentId, scope?: "whole" | "range" (default "whole"), startPage?: int >= 1, endPage?: int >= startPage }` -> **`202 { data: SummaryJob }`** (includes `jobId`; returns cached completed summary immediately on cache hit for `campusos:sum:{userId}:{docVersion}:{startPage}-{endPage}:{model}:{promptVersion}`).
+- `GET /summaries/jobs` (paginated; filters: `documentId`, `status`) -> `{ data: SummaryJob[], pagination }`
+- `GET /summaries/jobs/:jobId` (ownership checked) -> `{ data: SummaryJob }` (progress: `completedBatches`, `totalBatches`, `phase`, `estimatedRemainingSeconds`, `resumeAt`, `textlessPages`, `pagesCovered`, `callCount`, `tokensUsed`; includes `summary` ONLY when `status === "completed"`)
+- `POST /summaries/jobs/:jobId/cancel` (ownership checked) -> cancels active/paused job and removes pending BullMQ job
+- `POST /summaries/jobs/:jobId/retry` (ownership checked) -> resumes `paused`/`failed`/`cancelled` job from last unfinished batch
+- `GET /summaries` (paginated; filter: `documentId`) -> `{ data: DocumentSummary[], pagination }`
+- `GET /summaries/:id` -> `{ data: DocumentSummary }`
+- `DELETE /summaries/:id` -> `{ data: { id, deleted: true } }`
 
 ### 7.3 Flashcards (`flashcards`)
 | Field | Type | Constraints / Notes |

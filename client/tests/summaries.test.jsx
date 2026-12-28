@@ -15,6 +15,10 @@ vi.mock('../src/api/rag.api.js', () => ({
 vi.mock('../src/api/summaries.api.js', () => ({
   summariesApi: {
     generateSummary: vi.fn(),
+    listSummaryJobs: vi.fn(),
+    getSummaryJobStatus: vi.fn(),
+    cancelSummaryJob: vi.fn(),
+    retrySummaryJob: vi.fn(),
     listSummaries: vi.fn(),
     getSummary: vi.fn(),
     deleteSummary: vi.fn(),
@@ -46,12 +50,17 @@ describe('SummariesPage', () => {
     scope: 'range',
     startPage: 2,
     endPage: 5,
+    totalDocPages: 12,
+    pagesCovered: '2-5 of 12',
+    textlessPages: [4],
     summary: 'Paging splits virtual memory into fixed-size pages mapped by page tables.',
     keyPoints: [
       'Avoids external fragmentation.',
       'TLB caches recent virtual-to-physical translations.',
     ],
     chunkCount: 3,
+    callCount: 4,
+    tokensUsed: 2400,
     model: 'openai/gpt-oss-20b',
     createdAt: '2026-12-26T10:30:00.000Z',
   };
@@ -60,19 +69,75 @@ describe('SummariesPage', () => {
     vi.clearAllMocks();
     ragApi.listDocuments.mockResolvedValue({ data: readyDocs });
     summariesApi.listSummaries.mockResolvedValue({ data: [savedSummary], pagination: { total: 1 } });
+    summariesApi.listSummaryJobs.mockResolvedValue({ data: [], pagination: { total: 0 } });
   });
 
-  it('renders saved summary with scope badge, page range, chunk count, and key points', async () => {
+  it('renders saved summary with pages covered, textless warning, batch count, and key points', async () => {
     renderWithProviders(<SummariesPage />);
 
     expect(await screen.findByText(savedSummary.summary)).toBeInTheDocument();
-    expect(screen.getAllByText('Page range').length).toBeGreaterThanOrEqual(2); // radio + badge
-    expect(screen.getByText('Pages 2–5')).toBeInTheDocument();
-    expect(screen.getByText('3 chunks')).toBeInTheDocument();
+    expect(screen.getAllByText('Page range').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Pages covered: 2-5 of 12')).toBeInTheDocument();
+    expect(screen.getByText(/pages with no extractable text/i)).toHaveTextContent('4');
+    expect(screen.getByText('3 batches')).toBeInTheDocument();
+    expect(screen.getByText('4 calls · 2400 tokens')).toBeInTheDocument();
     expect(screen.getByText('Avoids external fragmentation.')).toBeInTheDocument();
-    expect(
-      screen.getByText('TLB caches recent virtual-to-physical translations.'),
-    ).toBeInTheDocument();
+  });
+
+  it('renders active and paused summary jobs with progress bar, cancel, and resume actions', async () => {
+    const user = userEvent.setup();
+    summariesApi.listSummaryJobs.mockResolvedValue({
+      data: [
+        {
+          id: 'job-active',
+          jobId: 'job-active',
+          documentName: 'OS_Lecture_Notes.pdf',
+          startPage: 1,
+          endPage: 12,
+          status: 'processing',
+          phase: 'mapping',
+          totalBatches: 10,
+          completedBatches: 4,
+          estimatedRemainingSeconds: 48,
+        },
+        {
+          id: 'job-paused',
+          jobId: 'job-paused',
+          documentName: 'DBMS_Unit_2.pdf',
+          startPage: 1,
+          endPage: 6,
+          status: 'paused',
+          phase: 'mapping',
+          totalBatches: 6,
+          completedBatches: 3,
+          resumeAt: '2026-12-29T00:00:05.000Z',
+          error: 'Daily Groq quota reached. Summary paused with progress saved.',
+        },
+      ],
+      pagination: { total: 2 },
+    });
+    summariesApi.cancelSummaryJob.mockResolvedValueOnce({ data: { id: 'job-active', status: 'cancelled' } });
+    summariesApi.retrySummaryJob.mockResolvedValueOnce({ data: { id: 'job-paused', status: 'queued' } });
+
+    renderWithProviders(<SummariesPage />);
+
+    expect(await screen.findByText('Batch 4 of 10')).toBeInTheDocument();
+    expect(screen.getByText('Batch 3 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: /os_lecture_notes\.pdf/i })).toHaveAttribute(
+      'aria-valuenow',
+      '40',
+    );
+    expect(screen.getByText(/daily groq quota reached/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await waitFor(() => {
+      expect(summariesApi.cancelSummaryJob).toHaveBeenCalledWith('job-active');
+    });
+
+    await user.click(screen.getByRole('button', { name: /^resume$/i }));
+    await waitFor(() => {
+      expect(summariesApi.retrySummaryJob).toHaveBeenCalledWith('job-paused');
+    });
   });
 
   it('toggles between whole document and page range and validates bounds client-side', async () => {
@@ -82,12 +147,10 @@ describe('SummariesPage', () => {
     await screen.findByLabelText(/^document/i);
     expect(screen.queryByLabelText(/start page/i)).not.toBeInTheDocument();
 
-    // Switch to page range
     await user.click(screen.getByRole('radio', { name: /page range/i }));
     const startInput = screen.getByLabelText(/start page/i);
     const endInput = screen.getByLabelText(/end page/i);
 
-    // Inverted range
     await user.clear(startInput);
     await user.type(startInput, '5');
     await user.clear(endInput);
@@ -98,7 +161,6 @@ describe('SummariesPage', () => {
     );
     expect(summariesApi.generateSummary).not.toHaveBeenCalled();
 
-    // Out-of-bounds range (> 12 pages)
     await user.clear(startInput);
     await user.type(startInput, '1');
     await user.clear(endInput);
@@ -109,15 +171,8 @@ describe('SummariesPage', () => {
     );
     expect(summariesApi.generateSummary).not.toHaveBeenCalled();
 
-    // Valid range submits
     summariesApi.generateSummary.mockResolvedValueOnce({
-      data: {
-        ...savedSummary,
-        id: 'sum2',
-        startPage: 2,
-        endPage: 4,
-        chunkCount: 2,
-      },
+      data: { id: 'job1', jobId: 'job1', status: 'queued' },
     });
     await user.clear(startInput);
     await user.type(startInput, '2');
@@ -138,14 +193,7 @@ describe('SummariesPage', () => {
   it('submits whole document summary and supports delete confirmation', async () => {
     const user = userEvent.setup();
     summariesApi.generateSummary.mockResolvedValueOnce({
-      data: {
-        ...savedSummary,
-        id: 'sum3',
-        scope: 'whole',
-        startPage: 1,
-        endPage: 12,
-        chunkCount: 4,
-      },
+      data: { id: 'job2', jobId: 'job2', status: 'queued' },
     });
     summariesApi.deleteSummary.mockResolvedValueOnce({
       data: { id: 'sum1', deleted: true },

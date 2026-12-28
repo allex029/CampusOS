@@ -51,6 +51,13 @@ export const listSummariesQuerySchema = z.object({
   documentId: objectIdSchema.optional(),
 });
 
+export const listSummaryJobsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  documentId: objectIdSchema.optional(),
+  status: z.enum(['queued', 'processing', 'paused', 'completed', 'failed', 'cancelled']).optional(),
+});
+
 export const summaryJsonOutputSchema = z.object({
   summary: z.string().trim().min(1, 'summary must be a non-empty string'),
   keyPoints: z.array(z.string().trim().min(1)),

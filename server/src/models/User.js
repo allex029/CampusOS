@@ -61,6 +61,10 @@ const userSchema = new mongoose.Schema(
       default: 1,
       min: 1,
     },
+    useGeneralFallback: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     collection: 'users',
@@ -83,6 +87,7 @@ export function normalizeUser(doc) {
     timezone: raw.timezone ?? 'Asia/Kolkata',
     attendanceThreshold: raw.attendanceThreshold ?? 75,
     ragDocVersion: raw.ragDocVersion ?? 1,
+    useGeneralFallback: raw.useGeneralFallback !== false,
     ...(raw.createdAt !== undefined ? { createdAt: raw.createdAt } : {}),
     ...(raw.updatedAt !== undefined ? { updatedAt: raw.updatedAt } : {}),
   };

@@ -312,7 +312,7 @@ test.describe('CampusOS Smoke Tests', () => {
       expect(matchingCitation.documentName).toBe(docName);
       expect(matchingCitation.page).toBeGreaterThanOrEqual(1);
 
-      // 8. Ask an unrelated question and verify insufficient-context refusal
+      // 8. Ask an unrelated question and verify general-knowledge fallback with NO citations
       const unrelatedRes = await request.post(`${API_URL}/chat`, {
         headers,
         data: {
@@ -323,8 +323,36 @@ test.describe('CampusOS Smoke Tests', () => {
       });
       expect(unrelatedRes.status()).toBe(200);
       const unrelatedMessage = (await unrelatedRes.json()).data.message;
-      expect(unrelatedMessage.insufficientContext).toBe(true);
+      expect(unrelatedMessage.answerSource).toBe('general');
+      expect(unrelatedMessage.insufficientContext).toBe(false);
       expect(unrelatedMessage.citations).toEqual([]);
+
+      // 8b. Toggle general fallback OFF and verify notes-only insufficient-context refusal
+      const toggleOffRes = await request.patch(`${API_URL}/me`, {
+        headers,
+        data: { useGeneralFallback: false },
+      });
+      expect(toggleOffRes.status()).toBe(200);
+      expect((await toggleOffRes.json()).data.useGeneralFallback).toBe(false);
+
+      const refusedRes = await request.post(`${API_URL}/chat`, {
+        headers,
+        data: {
+          chatId: chatPayload.chatId,
+          question: 'What is the ideal oven temperature and yeast ratio for baking sourdough croissants?',
+          scope: { type: 'document', documentId },
+        },
+      });
+      expect(refusedRes.status()).toBe(200);
+      const refusedMessage = (await refusedRes.json()).data.message;
+      expect(refusedMessage.insufficientContext).toBe(true);
+      expect(refusedMessage.citations).toEqual([]);
+
+      // Restore default toggle ON
+      await request.patch(`${API_URL}/me`, {
+        headers,
+        data: { useGeneralFallback: true },
+      });
     } catch (err) {
       primaryError = err;
       throw err;

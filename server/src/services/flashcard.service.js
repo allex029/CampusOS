@@ -7,6 +7,7 @@ import { parsePagination } from '../utils/pagination.js';
 import { llmFlashcardsResponseSchema } from '../validators/flashcard.validator.js';
 import { downloadBuffer } from './gridfs.service.js';
 import { sanitizeUntrustedContext } from './groq.service.js';
+import { estimateTokens, reconcileGroqTokens, reserveGroqBudget } from './llmLimiter.service.js';
 import { extractPdfPages } from './pdf.service.js';
 import { verifyDocumentOwnership } from './rag.service.js';
 
@@ -356,6 +357,15 @@ export async function requestFlashcardsFromLlm({
     let completion;
     let lastError = null;
     for (let tAttempt = 0; tAttempt < transientAttempts; tAttempt += 1) {
+      const estimated = estimateTokens(messages.map((m) => m.content).join('\n')) + 450;
+      const budget = await reserveGroqBudget({
+        model,
+        estimatedTokens: estimated,
+        priority: 'interactive',
+      });
+      if (!budget.allowed) {
+        throw Errors.llmRateLimited();
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -371,6 +381,13 @@ export async function requestFlashcardsFromLlm({
             timeout: timeoutMs,
           },
         );
+        if (completion?.usage?.total_tokens) {
+          await reconcileGroqTokens({
+            model,
+            reservedTokens: budget.reservedTokens,
+            actualTokens: completion.usage.total_tokens,
+          });
+        }
         lastError = null;
         break;
       } catch (err) {

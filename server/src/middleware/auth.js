@@ -92,6 +92,7 @@ export function toRequestUser(userDoc) {
     timezone: raw.timezone ?? 'Asia/Kolkata',
     attendanceThreshold: raw.attendanceThreshold ?? 75,
     ragDocVersion: raw.ragDocVersion ?? 1,
+    useGeneralFallback: raw.useGeneralFallback !== false,
   };
 }
 

@@ -8,6 +8,7 @@ import { AppError, Errors } from '../utils/AppError.js';
 import { mcqGenerationOutputSchema } from '../validators/mcq.validator.js';
 import { downloadBuffer } from './gridfs.service.js';
 import { sanitizeUntrustedContext } from './groq.service.js';
+import { estimateTokens, reconcileGroqTokens, reserveGroqBudget } from './llmLimiter.service.js';
 import { extractPdfPages } from './pdf.service.js';
 
 export const MAX_MCQ_CONTEXT_CHARS = 6000;
@@ -342,6 +343,15 @@ async function callGroqCompletion({
   let lastError = null;
 
   for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
+    const estimated = estimateTokens(messages.map((m) => m.content).join('\n')) + 450;
+    const budget = await reserveGroqBudget({
+      model,
+      estimatedTokens: estimated,
+      priority: 'interactive',
+    });
+    if (!budget.allowed) {
+      throw Errors.llmRateLimited();
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -362,6 +372,13 @@ async function callGroqCompletion({
       const content = completion?.choices?.[0]?.message?.content;
       if (!content || !String(content).trim()) {
         throw Errors.llmUnavailable('AI service returned an empty response.');
+      }
+      if (completion?.usage?.total_tokens) {
+        await reconcileGroqTokens({
+          model,
+          reservedTokens: budget.reservedTokens,
+          actualTokens: completion.usage.total_tokens,
+        });
       }
       return {
         content: String(content),

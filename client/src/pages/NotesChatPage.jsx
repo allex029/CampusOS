@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useUpdateProfileMutation } from '../hooks/useProfile.js';
 import { useSubjectsQuery } from '../hooks/useAcademic.js';
 import {
   useAskQuestion,
@@ -88,9 +89,11 @@ function validatePdfFile(file) {
 }
 
 export function NotesChatPage() {
-  const { timezone } = useAuth();
+  const { timezone, profile } = useAuth();
   const { toast } = useToast();
+  const updateProfile = useUpdateProfileMutation();
   const fileInputRef = useRef(null);
+  const useGeneralFallback = profile?.useGeneralFallback !== false;
 
   const [subjectFilter, setSubjectFilter] = useState('');
   const [uploadSubjectId, setUploadSubjectId] = useState('');
@@ -278,6 +281,20 @@ export function NotesChatPage() {
     setScopeType('document');
     setScopeDocumentId(doc.id);
     setChatError('');
+  }
+
+  async function handleToggleGeneralFallback(event) {
+    const next = event.target.checked;
+    try {
+      await updateProfile.mutateAsync({ useGeneralFallback: next });
+      toast.success(
+        next
+          ? 'General AI fallback enabled when notes do not cover a question.'
+          : 'General AI fallback disabled. Answers will come strictly from your notes.',
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not update chat preference.'));
+    }
   }
 
   return (
@@ -493,7 +510,7 @@ export function NotesChatPage() {
       <Card className="flex flex-col xl:col-span-7">
         <CardHeader
           title="AI Study Chat"
-          subtitle="Answers grounded strictly in your indexed PDF notes"
+          subtitle="Answers from your PDF notes, with optional general AI fallback"
           action={
             <Button variant="secondary" size="sm" onClick={startNewChat}>
               <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -573,6 +590,22 @@ export function NotesChatPage() {
             )}
           </div>
 
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-700/40 bg-[#0b1120]/40 px-3.5 py-2.5 text-xs text-slate-300">
+            <span className="flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" aria-hidden="true" />
+              <span>Use general AI when notes don&apos;t have the answer</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={useGeneralFallback}
+              checked={useGeneralFallback}
+              onChange={handleToggleGeneralFallback}
+              disabled={updateProfile.isPending}
+              className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-600 bg-[#111a2e] accent-[#8b5cf6]"
+            />
+          </label>
+
           {chatsError && (
             <ErrorState
               title="Could not load chat history"
@@ -625,48 +658,113 @@ export function NotesChatPage() {
                   {/* Assistant response */}
                   <div className="flex justify-start">
                     <div className="max-w-[92%] space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-700/50 bg-[#17233d] px-4 py-3 text-sm text-slate-100">
-                      {msg.insufficientContext && (
-                        <div
-                          role="alert"
-                          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/35 px-3 py-2 text-xs text-amber-200"
-                        >
-                          <AlertTriangle
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            Insufficient context found in your selected notes to answer this
-                            confidently. Try uploading relevant PDFs or widening the search scope.
-                          </span>
-                        </div>
-                      )}
-
-                      <p className="whitespace-pre-wrap leading-relaxed">{msg.answer}</p>
-
-                      {/* Citations */}
-                      {Array.isArray(msg.citations) && msg.citations.length > 0 && (
-                        <div className="space-y-1.5 border-t border-slate-700/40 pt-2.5">
-                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                            Sources
-                          </p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {msg.citations.map((cit, idx) => (
-                              <button
-                                key={`${msg.id}-cit-${idx}`}
-                                type="button"
-                                onClick={() => setActiveCitation(cit)}
-                                title={`${cit.documentName} (page ${cit.page})`}
-                                className={cn(
-                                  'inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:text-white',
-                                )}
-                              >
-                                <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span className="max-w-[180px] truncate">{cit.documentName}</span>
-                                <span className="text-blue-300/90">p.{cit.page}</span>
-                              </button>
-                            ))}
+                      {msg.answerSource === 'general' ? (
+                        <>
+                          <Badge tone="purple" className="w-fit whitespace-normal text-left">
+                            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            General AI answer, not from your notes. Verify before using in exams.
+                          </Badge>
+                          <p className="whitespace-pre-wrap leading-relaxed">{msg.answer}</p>
+                        </>
+                      ) : msg.answerSource === 'mixed' ? (
+                        <>
+                          <div className="space-y-2">
+                            <Badge tone="emerald" className="w-fit">
+                              <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              From your notes
+                            </Badge>
+                            <p className="whitespace-pre-wrap leading-relaxed">
+                              {msg.notesAnswer || msg.answer}
+                            </p>
+                            {Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                              <div className="space-y-1.5 pt-1">
+                                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                                  Sources
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {msg.citations.map((cit, idx) => (
+                                    <button
+                                      key={`${msg.id}-cit-${idx}`}
+                                      type="button"
+                                      onClick={() => setActiveCitation(cit)}
+                                      title={`${cit.documentName} (page ${cit.page})`}
+                                      className={cn(
+                                        'inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:text-white',
+                                      )}
+                                    >
+                                      <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      <span className="max-w-[180px] truncate">
+                                        {cit.documentName}
+                                      </span>
+                                      <span className="text-blue-300/90">p.{cit.page}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </div>
-                        </div>
+
+                          <div className="space-y-2 border-t border-slate-700/50 pt-2.5">
+                            <Badge tone="purple" className="w-fit whitespace-normal text-left">
+                              <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              General AI answer, not from your notes. Verify before using in exams.
+                            </Badge>
+                            <p className="whitespace-pre-wrap leading-relaxed">
+                              {msg.generalAnswer || ''}
+                            </p>
+                          </div>
+                        </>
+                      ) : msg.insufficientContext ? (
+                        <>
+                          <div
+                            role="alert"
+                            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/35 px-3 py-2 text-xs text-amber-200"
+                          >
+                            <AlertTriangle
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              Insufficient context found in your selected notes to answer this
+                              confidently. Try uploading relevant PDFs or widening the search scope.
+                            </span>
+                          </div>
+                          <p className="whitespace-pre-wrap leading-relaxed">{msg.answer}</p>
+                        </>
+                      ) : (
+                        <>
+                          <Badge tone="emerald" className="w-fit">
+                            <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            From your notes
+                          </Badge>
+                          <p className="whitespace-pre-wrap leading-relaxed">{msg.answer}</p>
+                          {Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                            <div className="space-y-1.5 border-t border-slate-700/40 pt-2.5">
+                              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                                Sources
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {msg.citations.map((cit, idx) => (
+                                  <button
+                                    key={`${msg.id}-cit-${idx}`}
+                                    type="button"
+                                    onClick={() => setActiveCitation(cit)}
+                                    title={`${cit.documentName} (page ${cit.page})`}
+                                    className={cn(
+                                      'inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/12 px-2.5 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:text-white',
+                                    )}
+                                  >
+                                    <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    <span className="max-w-[180px] truncate">
+                                      {cit.documentName}
+                                    </span>
+                                    <span className="text-blue-300/90">p.{cit.page}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
 
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">

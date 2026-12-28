@@ -7,6 +7,7 @@ import {
   SOURCE_REMINDER_TYPES,
   buildIngestionJobId,
   buildReminderJobId,
+  buildSummaryJobId,
 } from '../jobs/constants.js';
 import { removeJobById, upsertJob } from './queue.service.js';
 
@@ -228,4 +229,34 @@ export async function enqueueDocumentIngestion({ documentId, userId, subjectId }
       jobId,
     },
   );
+}
+
+export async function enqueueSummaryJob({ summaryJobId, userId, documentId, delayMs = 0 }) {
+  const sjId = extractId(summaryJobId);
+  const uid = extractId(userId);
+  const docId = extractId(documentId);
+  if (!sjId || !uid || !docId) return null;
+
+  const jobId = buildSummaryJobId(sjId);
+  const safeDelay = Math.max(0, Math.round(Number(delayMs) || 0));
+  return upsertJob(
+    QUEUE_NAMES.DOCUMENT_SUMMARIES,
+    JOB_NAMES.SUMMARIZE_PDF,
+    {
+      summaryJobId: sjId,
+      userId: uid,
+      documentId: docId,
+    },
+    {
+      ...DEFAULT_JOB_OPTIONS.documentSummaries,
+      jobId,
+      ...(safeDelay > 0 ? { delay: safeDelay } : {}),
+    },
+  );
+}
+
+export async function cancelSummaryJob(summaryJobId) {
+  const sjId = extractId(summaryJobId);
+  if (!sjId) return false;
+  return removeJobById(QUEUE_NAMES.DOCUMENT_SUMMARIES, buildSummaryJobId(sjId));
 }

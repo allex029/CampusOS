@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Document } from '../models/Document.js';
 import { DocumentSummary } from '../models/DocumentSummary.js';
+import { SummaryJob } from '../models/SummaryJob.js';
 import { Flashcard } from '../models/Flashcard.js';
 import { McqSet } from '../models/McqSet.js';
 import { Chat } from '../models/Chat.js';
@@ -16,7 +17,7 @@ import { extractPdfPages } from './pdf.service.js';
 import { chunkPages } from './chunker.service.js';
 import { embedQuery, embedTexts } from './embedding.service.js';
 import { addChunks, deleteDocumentChunks, queryChunks } from './chroma.service.js';
-import { generateAnswer } from './groq.service.js';
+import { generateGeneralAnswer, generateNotesAnswer } from './groq.service.js';
 import { createNotificationOnce } from './notification.service.js';
 
 export const INSUFFICIENT_CONTEXT_MESSAGE =
@@ -309,6 +310,7 @@ export async function deleteDocumentAssets({ userId, document }) {
   await Promise.all([
     McqSet.deleteMany({ userId, documentId: document._id }),
     DocumentSummary.deleteMany({ userId, documentId: document._id }),
+    SummaryJob.deleteMany({ userId, documentId: document._id }),
     Flashcard.deleteMany({ userId, documentId: document._id }),
     Document.deleteOne({ _id: document._id, userId }),
   ]);
@@ -321,6 +323,8 @@ export async function answerQuestion({ user, chatId, question, scope }) {
   const normalizedScope = normalizeScope(scope);
   const scopeHash = buildScopeHash(normalizedScope);
   const ragDocVersion = Number.isInteger(user.ragDocVersion) ? user.ragDocVersion : 1;
+  const useGeneralFallback = user.useGeneralFallback !== false;
+  const answerMode = useGeneralFallback ? 'fb-on' : 'fb-off';
   const model = env.GROQ_MODEL;
   const promptVersion = env.PROMPT_VERSION;
 
@@ -333,6 +337,7 @@ export async function answerQuestion({ user, chatId, question, scope }) {
     normalizedQuestion: qHash,
     model,
     promptVersion,
+    answerMode,
   });
 
   // Verify existing chat ownership up front before running vector search / LLM
@@ -345,13 +350,19 @@ export async function answerQuestion({ user, chatId, question, scope }) {
 
   const cachedPayload = await getCache(cacheKey);
   if (cachedPayload && typeof cachedPayload.answer === 'string') {
+    const cachedSource = ['notes', 'general', 'mixed'].includes(cachedPayload.answerSource)
+      ? cachedPayload.answerSource
+      : 'notes';
     const message = await Message.create({
       userId,
       chatId: chat._id,
       scope: normalizedScope,
       question,
       answer: cachedPayload.answer,
-      citations: cachedPayload.citations ?? [],
+      answerSource: cachedSource,
+      notesAnswer: cachedPayload.notesAnswer ?? null,
+      generalAnswer: cachedPayload.generalAnswer ?? null,
+      citations: cachedSource === 'general' ? [] : (cachedPayload.citations ?? []),
       insufficientContext: Boolean(cachedPayload.insufficientContext),
       cached: true,
       model: cachedPayload.model || model,
@@ -384,43 +395,105 @@ export async function answerQuestion({ user, chatId, question, scope }) {
         ? selectOverviewChunks(retrievedChunks, Math.max(env.RAG_TOP_K, 6))
         : [];
 
-  if (relevantChunks.length === 0) {
-    const payload = {
-      answer: INSUFFICIENT_CONTEXT_MESSAGE,
-      citations: [],
-      insufficientContext: true,
-      model,
-    };
+  let payload;
 
-    const message = await Message.create({
-      userId,
-      chatId: chat._id,
-      scope: normalizedScope,
+  if (relevantChunks.length === 0) {
+    if (!useGeneralFallback) {
+      payload = {
+        answer: INSUFFICIENT_CONTEXT_MESSAGE,
+        answerSource: 'notes',
+        notesAnswer: null,
+        generalAnswer: null,
+        citations: [],
+        insufficientContext: true,
+        model,
+      };
+    } else {
+      // Strictly NO document text or other user's data passed to general call
+      const generalResult = await generateGeneralAnswer({ question, model });
+      payload = {
+        answer: generalResult.answer,
+        answerSource: 'general',
+        notesAnswer: null,
+        generalAnswer: null,
+        citations: [],
+        insufficientContext: false,
+        model: generalResult.model || model,
+      };
+    }
+  } else {
+    const citations = buildCitations(relevantChunks);
+    const notesResult = await generateNotesAnswer({
       question,
-      ...payload,
-      cached: false,
+      chunks: relevantChunks,
+      model,
     });
 
-    chat.updatedAt = new Date();
-    await chat.save();
-
-    await setCache(cacheKey, payload, env.REDIS_CACHE_TTL_ANSWER);
-    return { chatId: String(chat._id), message };
+    if (notesResult.status === 'sufficient') {
+      payload = {
+        answer: notesResult.answer,
+        answerSource: 'notes',
+        notesAnswer: null,
+        generalAnswer: null,
+        citations,
+        insufficientContext: false,
+        model: notesResult.model || model,
+      };
+    } else if (notesResult.status === 'insufficient') {
+      if (!useGeneralFallback) {
+        payload = {
+          answer: INSUFFICIENT_CONTEXT_MESSAGE,
+          answerSource: 'notes',
+          notesAnswer: null,
+          generalAnswer: null,
+          citations: [],
+          insufficientContext: true,
+          model: notesResult.model || model,
+        };
+      } else {
+        // At most 1 extra Groq call per question; NO document text sent
+        const generalResult = await generateGeneralAnswer({ question, model });
+        payload = {
+          answer: generalResult.answer,
+          answerSource: 'general',
+          notesAnswer: null,
+          generalAnswer: null,
+          citations: [],
+          insufficientContext: false,
+          model: generalResult.model || notesResult.model || model,
+        };
+      }
+    } else {
+      // notesResult.status === 'partial'
+      if (!useGeneralFallback) {
+        payload = {
+          answer: notesResult.answer,
+          answerSource: 'notes',
+          notesAnswer: null,
+          generalAnswer: null,
+          citations,
+          insufficientContext: false,
+          model: notesResult.model || model,
+        };
+      } else {
+        // At most 1 extra Groq call per question; NO document text sent
+        const generalResult = await generateGeneralAnswer({
+          question,
+          partialContext: true,
+          model,
+        });
+        payload = {
+          answer: `From your notes:\n${notesResult.answer}\n\nGeneral knowledge:\n${generalResult.answer}`,
+          answerSource: 'mixed',
+          notesAnswer: notesResult.answer,
+          generalAnswer: generalResult.answer,
+          citations,
+          insufficientContext: false,
+          model: generalResult.model || notesResult.model || model,
+        };
+      }
+    }
   }
-
-  const citations = buildCitations(relevantChunks);
-  const llmResult = await generateAnswer({
-    question,
-    chunks: relevantChunks,
-    model,
-  });
-
-  const payload = {
-    answer: llmResult.answer,
-    citations,
-    insufficientContext: false,
-    model: llmResult.model || model,
-  };
 
   const message = await Message.create({
     userId,

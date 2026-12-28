@@ -202,7 +202,7 @@ Query parameters: `page` (int >= 1, default `1`), `limit` (int `1..100`, default
 | `GET` | `/documents/:id` | Document metadata. |
 | `GET` | `/documents/:id/status` | Polling endpoint: `{ data: { id, status, pageCount, chunkCount, error, updatedAt } }`. |
 | `DELETE` | `/documents/:id` | Deletes GridFS file, ChromaDB vectors (`userId` + `documentId`), MongoDB doc, increments `user.ragDocVersion`, invalidates caches. |
-| `POST` | `/chat` | Body: `{ chatId?, question, scope?: { type: "all" \| "subject" \| "document", subjectId?, documentId? } }`. Returns `200 { data: { chatId, message } }`. Rate-limited. |
+| `POST` | `/chat` | Body: `{ chatId?, question, scope?: { type: "all" \| "subject" \| "document", subjectId?, documentId? } }`. Returns `200 { data: { chatId, message } }`. Message includes `answerSource` (`"notes" \| "general" \| "mixed"`), optional `notesAnswer`/`generalAnswer` (for `"mixed"`), `citations` (`[]` when `"general"`), and `insufficientContext` (`true` only when `useGeneralFallback` is `false` and notes cannot answer). At most 1 extra Groq call per question when fallback is enabled. Rate-limited. |
 | `GET` | `/chats` | Paginated list of chat threads. |
 | `GET` | `/chats/:id` | Returns `{ data: { chat, messages } }`. |
 
@@ -241,9 +241,13 @@ All endpoints require authentication, enforce `req.user.id` ownership (`404` on 
 | `GET` | `/mcqs/:id` | Single MCQ set. |
 | `POST` | `/mcqs/:id/score` | Body: `{ answers: int[] }`. Appends attempt, returns score/percentage + per-question `isCorrect`, `page`, `explanation`. |
 | `DELETE` | `/mcqs/:id` | Deletes MCQ set. |
-| `POST` | `/summaries/generate` | Body: `{ documentId, scope?: "whole" \| "range", startPage?, endPage? }`. Chunked map-reduce (~2,500 chars/batch, max 6 batches). Returns `201 { data: DocumentSummary }`. |
+| `POST` | `/summaries/generate` | Body: `{ documentId, scope?: "whole" \| "range", startPage?, endPage? }`. Queues an uncapped, token-aware, resumable BullMQ background job (`document-summaries`) with hierarchical map-reduce and shared Redis Groq pacing. Returns `202 { data: SummaryJob }` (with `jobId`). Returns cached completed result immediately on cache hit. |
+| `GET` | `/summaries/jobs` | Paginated list of user's summary jobs; filters: `documentId`, `status`. |
+| `GET` | `/summaries/jobs/:jobId` | Job status/progress (`completedBatches`, `totalBatches`, `estimatedRemainingSeconds`, `resumeAt`, `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`; includes `summary` only when `completed`). |
+| `POST` | `/summaries/jobs/:jobId/cancel` | Cancels an active/paused job and stops further LLM calls. |
+| `POST` | `/summaries/jobs/:jobId/retry` | Resumes a paused/failed/cancelled job from its last finished batch. |
 | `GET` | `/summaries` | Paginated; filter `documentId`. |
-| `GET` | `/summaries/:id` | Single summary. |
+| `GET` | `/summaries/:id` | Single summary (includes `pagesCovered`, `textlessPages`, `callCount`, `tokensUsed`). |
 | `DELETE` | `/summaries/:id` | Deletes summary. |
 | `POST` | `/flashcards/generate` | Body: `{ documentId, count?: 3..20 }`. Saves cards grounded in PDF pages. Returns `201 { data: Flashcard[] }`. |
 | `GET` | `/flashcards` | Paginated; filters: `documentId`, `dueOnly=true`. |

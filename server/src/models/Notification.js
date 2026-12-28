@@ -8,6 +8,8 @@ export const NOTIFICATION_TYPE_VALUES = [
   'study_session_soon',
   'document_ready',
   'document_failed',
+  'summary_ready',
+  'summary_failed',
 ];
 
 export const NOTIFICATION_SOURCE_TYPES = [

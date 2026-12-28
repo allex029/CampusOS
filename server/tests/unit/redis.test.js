@@ -71,7 +71,8 @@ describe('Cache keys & question normalization', () => {
       docVersion: 4,
       normalizedQuestion: 'What is a B+ Tree?',
       model: 'openai/gpt-oss-20b',
-      promptVersion: 'v1',
+      promptVersion: 'v2',
+      answerMode: 'fb-on',
     });
     const keyFromHash = buildAnswerKey({
       userId: 'u123',
@@ -79,13 +80,27 @@ describe('Cache keys & question normalization', () => {
       docVersion: 4,
       normalizedQuestion: expectedHash,
       model: 'openai/gpt-oss-20b',
-      promptVersion: 'v1',
+      promptVersion: 'v2',
+      useGeneralFallback: true,
+    });
+    const keyFallbackOff = buildAnswerKey({
+      userId: 'u123',
+      scopeHash: 'subject:s1',
+      docVersion: 4,
+      normalizedQuestion: expectedHash,
+      model: 'openai/gpt-oss-20b',
+      promptVersion: 'v2',
+      useGeneralFallback: false,
     });
 
     expect(keyFromText).toBe(
-      `campusos:ans:u123:subject:s1:4:${expectedHash}:openai/gpt-oss-20b:v1`,
+      `campusos:ans:u123:subject:s1:4:${expectedHash}:openai/gpt-oss-20b:v2:fb-on`,
     );
     expect(keyFromHash).toBe(keyFromText);
+    expect(keyFallbackOff).toBe(
+      `campusos:ans:u123:subject:s1:4:${expectedHash}:openai/gpt-oss-20b:v2:fb-off`,
+    );
+    expect(keyFallbackOff).not.toBe(keyFromText);
   });
 });
 

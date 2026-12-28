@@ -31,6 +31,24 @@ export async function startWorkers() {
     }
   }
 
+  try {
+    const summaryWorkerModule = await import('./workers/summary.worker.js');
+    if (typeof summaryWorkerModule.startSummaryWorker === 'function') {
+      const summaryWorker = await summaryWorkerModule.startSummaryWorker(connection);
+      if (summaryWorker) activeWorkers.push(summaryWorker);
+      logger.info('Document summary worker loaded and started');
+    } else {
+      logger.warn('summary.worker.js does not export startSummaryWorker; skipping');
+    }
+  } catch (err) {
+    if (err?.code === 'ERR_MODULE_NOT_FOUND' || /Cannot find module/.test(err?.message ?? '')) {
+      logger.warn('Summary worker module not yet present; continuing without it');
+    } else {
+      logger.error({ err }, 'Failed to start summary worker');
+      throw err;
+    }
+  }
+
   let stopped = false;
   return async () => {
     if (stopped) return;

@@ -134,6 +134,7 @@ describe('User model', () => {
       timezone: 'Asia/Kolkata',
       attendanceThreshold: 75,
       ragDocVersion: 1,
+      useGeneralFallback: true,
     });
   });
 });
@@ -274,6 +275,7 @@ describe('auth middleware', () => {
       timezone: 'Asia/Kolkata',
       attendanceThreshold: 75,
       ragDocVersion: 1,
+      useGeneralFallback: true,
     });
   });
 
@@ -307,6 +309,7 @@ describe('auth middleware', () => {
       timezone: 'Asia/Kolkata',
       attendanceThreshold: 75,
       ragDocVersion: 1,
+      useGeneralFallback: true,
     });
 
     const req = { headers: { authorization: 'Bearer test:race-uid:race@example.com:Race User' } };
@@ -455,6 +458,7 @@ describe('auth middleware', () => {
       timezone: 'Asia/Kolkata',
       attendanceThreshold: 75,
       ragDocVersion: 1,
+      useGeneralFallback: true,
     });
 
     const req = { headers: { authorization: 'Bearer real.jwt.token' } };

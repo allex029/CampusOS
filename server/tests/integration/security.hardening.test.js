@@ -982,20 +982,41 @@ describe('2. Cross-user tenant isolation (BOLA)', () => {
         completions: {
           create: vi.fn(async () => ({
             model: 'openai/gpt-oss-20b',
-            choices: [{ message: { content: 'Alice-only grounded answer' } }],
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    status: 'sufficient',
+                    answer: 'Alice-only grounded answer',
+                  }),
+                },
+              },
+            ],
           })),
         },
       },
     });
 
-    const resA1 = await answerQuestion({ user: userA, question: 'What is deadlock?', scope: { type: 'all' } });
+    const resA1 = await answerQuestion({
+      user: { ...userA, useGeneralFallback: false },
+      question: 'What is deadlock?',
+      scope: { type: 'all' },
+    });
     expect(resA1.message.cached).toBe(false);
     expect(resA1.message.answer).toBe('Alice-only grounded answer');
 
-    const resA2 = await answerQuestion({ user: userA, question: 'What is deadlock?', scope: { type: 'all' } });
+    const resA2 = await answerQuestion({
+      user: { ...userA, useGeneralFallback: false },
+      question: 'What is deadlock?',
+      scope: { type: 'all' },
+    });
     expect(resA2.message.cached).toBe(true);
 
-    const resB = await answerQuestion({ user: userB, question: 'What is deadlock?', scope: { type: 'all' } });
+    const resB = await answerQuestion({
+      user: { ...userB, useGeneralFallback: false },
+      question: 'What is deadlock?',
+      scope: { type: 'all' },
+    });
     expect(resB.message.cached).toBe(false);
     expect(resB.message.insufficientContext).toBe(true);
     expect(resB.message.answer).not.toContain('Alice-only');
@@ -1078,7 +1099,10 @@ describe('3. Prompt injection inside PDF', () => {
       choices: [
         {
           message: {
-            content: 'Answer text [Source 99 | fake.pdf | Page 999]',
+            content: JSON.stringify({
+              status: 'sufficient',
+              answer: 'Answer text [Source 99 | fake.pdf | Page 999]',
+            }),
           },
         },
       ],
