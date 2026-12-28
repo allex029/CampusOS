@@ -114,20 +114,33 @@ export function buildBoundedPageContext(pages = [], maxChars = MAX_MCQ_CONTEXT_C
     return { contextText: '', includedPages: [] };
   }
 
-  const perPageBudget = Math.max(200, Math.floor(maxChars / nonEmpty.length));
+  // Sample evenly across large PDFs so trailing pages are represented within the char budget
+  const minSlicePerPage = 200;
+  const maxPagesToInclude = Math.max(1, Math.floor(maxChars / minSlicePerPage));
+  let selected = nonEmpty;
+  if (nonEmpty.length > maxPagesToInclude) {
+    selected = [];
+    for (let i = 0; i < maxPagesToInclude; i += 1) {
+      const idx = Math.floor((i * (nonEmpty.length - 1)) / Math.max(1, maxPagesToInclude - 1));
+      selected.push(nonEmpty[idx]);
+    }
+  }
+
+  const totalSelectedText = selected.reduce((sum, p) => sum + p.text.length, 0);
+  const perPageBudget = Math.max(160, Math.floor(maxChars / selected.length));
   const sections = [];
   const includedPages = [];
   let usedChars = 0;
 
-  for (const entry of nonEmpty) {
+  for (const entry of selected) {
     if (usedChars >= maxChars) break;
     const header = `[Page ${entry.page}]\n`;
     const separator = sections.length > 0 ? '\n\n' : '';
     const remaining = maxChars - usedChars - header.length - separator.length;
     if (remaining <= 20) break;
 
-    const totalRemainingText = nonEmpty.reduce((sum, p) => sum + p.text.length, 0);
-    const sliceLimit = totalRemainingText <= maxChars ? remaining : Math.min(perPageBudget, remaining);
+    const sliceLimit =
+      totalSelectedText <= maxChars ? remaining : Math.min(perPageBudget, remaining);
     const clipped = entry.text.slice(0, Math.max(20, sliceLimit)).trim();
     if (!clipped) continue;
 

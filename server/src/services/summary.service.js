@@ -90,6 +90,19 @@ function isTimeoutError(err) {
   );
 }
 
+function isRetryableTransientError(err) {
+  const status = getHttpStatus(err);
+  if (status === 429 || err?.name === 'RateLimitError' || isTimeoutError(err)) return true;
+  if (status !== null && status >= 500 && status <= 599) return true;
+  if (err?.name === 'APIConnectionError') return true;
+  if (['ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN'].includes(err?.code)) return true;
+  return false;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function mapGroqError(err) {
   if (err instanceof AppError) return err;
   if (getHttpStatus(err) === 429 || err?.name === 'RateLimitError') {
@@ -326,37 +339,62 @@ function buildStubSummary({ documentName, startPage, endPage, batches }) {
   return { summary, keyPoints };
 }
 
-async function callGroqChat({ client, model, messages, timeoutMs, jsonMode = false }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+async function callGroqChat({
+  client,
+  model,
+  messages,
+  timeoutMs,
+  jsonMode = false,
+  maxTransientRetries = env.GROQ_MAX_RETRIES,
+}) {
+  const totalAttempts = Math.max(1, maxTransientRetries + 1);
+  let lastError = null;
 
-  try {
-    const params = {
-      model,
-      messages,
-      temperature: 0.2,
-      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-    };
+  for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    const completion = await client.chat.completions.create(params, {
-      signal: controller.signal,
-      timeout: timeoutMs,
-    });
+    try {
+      const params = {
+        model,
+        messages,
+        temperature: 0.2,
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      };
 
-    const content = completion?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) {
-      throw Errors.llmUnavailable('AI service returned an empty response.');
+      const completion = await client.chat.completions.create(params, {
+        signal: controller.signal,
+        timeout: timeoutMs,
+      });
+
+      const content = completion?.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw Errors.llmUnavailable('AI service returned an empty response.');
+      }
+
+      return {
+        content: content.trim(),
+        model: completion?.model || model,
+      };
+    } catch (err) {
+      lastError = err;
+      if (err instanceof AppError) throw err;
+
+      const canRetry = attempt < totalAttempts - 1 && isRetryableTransientError(err);
+      if (!canRetry) break;
+
+      const delayMs = Math.min(250 * 2 ** attempt, 2000);
+      logger.warn(
+        { attempt: attempt + 1, totalAttempts, delayMs, status: getHttpStatus(err) },
+        'Retrying transient Groq summary request failure',
+      );
+      await sleep(delayMs);
+    } finally {
+      clearTimeout(timer);
     }
-
-    return {
-      content: content.trim(),
-      model: completion?.model || model,
-    };
-  } catch (err) {
-    throw mapGroqError(err);
-  } finally {
-    clearTimeout(timer);
   }
+
+  throw mapGroqError(lastError);
 }
 
 async function generateStructuredSummaryWithRetry({ client, model, messages, timeoutMs }) {
