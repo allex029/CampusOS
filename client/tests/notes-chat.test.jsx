@@ -172,4 +172,21 @@ describe('NotesChatPage', () => {
     // Insufficient context banner visible for m2
     expect(screen.getByText(/insufficient context found in your selected notes/i)).toBeInTheDocument();
   });
+
+  it('shows inline Add Subject action and opens Manage Subjects modal when user has no subjects', async () => {
+    const user = userEvent.setup();
+    academicApi.listSubjects.mockResolvedValue({ data: [] });
+    ragApi.listDocuments.mockResolvedValue({ data: [] });
+
+    renderWithProviders(<NotesChatPage />);
+
+    expect(
+      await screen.findByText(/create a subject first so your pdf notes can be organized/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /upload pdf/i })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /^add subject$/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/manage subjects/i);
+  });
 });
