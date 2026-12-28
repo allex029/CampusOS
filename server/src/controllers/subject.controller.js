@@ -105,9 +105,15 @@ export async function deleteSubject(req, res) {
     ...exams.map((e) => cancelRemindersForSource(userId, 'exam', e._id)),
     ...sessions.map((s) => cancelRemindersForSource(userId, 'study_session', s._id)),
   ];
-  await Promise.allSettled(reminderCancels).catch((err) => {
-    logger.warn({ err, userId, subjectId: String(subjectId) }, 'Failed to cancel reminders on subject delete');
-  });
+  const reminderResults = await Promise.allSettled(reminderCancels);
+  for (const result of reminderResults) {
+    if (result.status === 'rejected') {
+      logger.warn(
+        { err: result.reason, userId, subjectId: String(subjectId) },
+        'Failed to cancel a reminder on subject delete',
+      );
+    }
+  }
 
   for (const doc of documents) {
     try {
