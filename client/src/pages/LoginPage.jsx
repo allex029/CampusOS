@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   CalendarClock,
@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Field, Input } from '../components/ui/FormFields.jsx';
+import { PageLoader } from '../components/ui/StateViews.jsx';
 
 function GoogleIcon({ className = 'h-4 w-4' }) {
   return (
@@ -60,7 +61,6 @@ export function LoginPage() {
     signInWithEmail,
     signInWithGoogle,
   } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = getRedirectTarget(location.state);
 
@@ -74,7 +74,11 @@ export function LoginPage() {
 
   if (isAuthenticated) {
     if (profileLoading) {
-      return null;
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#0b1120]">
+          <PageLoader label="Loading workspace..." />
+        </div>
+      );
     }
     const target = profile?.role === 'admin' ? '/admin' : redirectTo;
     return <Navigate to={target} replace />;
@@ -96,7 +100,6 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await signInWithEmail(email, password);
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err?.message || 'Invalid email or password. Please try again.');
     } finally {
@@ -115,7 +118,6 @@ export function LoginPage() {
         setStatusMessage('Sign-in popup was blocked by your browser. Redirecting to Google sign-in...');
         return;
       }
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err?.message || 'Google sign-in failed. Please try again.');
     } finally {

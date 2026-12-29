@@ -89,9 +89,11 @@ export function createApp() {
   // Rate limit auth-related profile routes
   app.use('/api/v1/me', authRateLimiter);
 
-  // Centrally enforce authentication on all protected API prefixes
+  // Centrally enforce authentication and prevent cross-session browser caching on protected APIs
   app.use('/api/v1', (req, res, next) => {
     if (!isProtectedPath(req.path)) return next();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Pragma', 'no-cache');
     return authenticate(req, res, next);
   });
 

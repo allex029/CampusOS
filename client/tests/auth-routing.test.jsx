@@ -188,6 +188,35 @@ describe('auth and routing', () => {
     expect(screen.queryByRole('link', { name: /notifications/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/pending assignments/i)).not.toBeInTheDocument();
+    expect(notificationsApi.listNotifications).not.toHaveBeenCalled();
+  });
+
+  it('shows Loading workspace on /login while profile loads and redirects admin straight to /admin', async () => {
+    const { unmount } = renderWithProviders(<AppRoutes />, {
+      route: '/login',
+      authValue: {
+        isAuthenticated: true,
+        loading: false,
+        profileLoading: true,
+        user: { uid: 'admin1', email: 'admin@example.com' },
+        profile: null,
+      },
+    });
+    expect(await screen.findByText(/loading workspace/i)).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<AppRoutes />, {
+      route: '/login',
+      authValue: {
+        isAuthenticated: true,
+        loading: false,
+        profileLoading: false,
+        user: { uid: 'admin1', email: 'admin@example.com' },
+        profile: { id: 'a1', name: 'Admin', email: 'admin@example.com', role: 'admin' },
+      },
+    });
+    expect(await screen.findByRole('heading', { name: /^admin$/i })).toBeInTheDocument();
+    expect(screen.queryByText(/pending assignments/i)).not.toBeInTheDocument();
   });
 
   it('waits for profileLoading before rendering student sidebar to prevent admin flicker', async () => {

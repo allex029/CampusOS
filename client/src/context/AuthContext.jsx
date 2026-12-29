@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -54,6 +54,7 @@ function friendlyFirebaseError(error) {
 
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
+  const lastUidRef = useRef(null);
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState(null);
@@ -64,11 +65,17 @@ export function AuthProvider({ children }) {
 
   const loadProfile = useCallback(async (user) => {
     if (!user) {
+      lastUidRef.current = null;
       setProfile(null);
       setProfileError(null);
       setProfileLoading(false);
       return null;
     }
+    if (lastUidRef.current && lastUidRef.current !== user.uid) {
+      setProfile(null);
+      queryClient.clear();
+    }
+    lastUidRef.current = user.uid;
     setProfileLoading(true);
     setProfileError(null);
     try {
@@ -81,7 +88,7 @@ export function AuthProvider({ children }) {
     } finally {
       setProfileLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -109,16 +116,25 @@ export function AuthProvider({ children }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
-      setFirebaseUser(user);
-      setEmailVerified(Boolean(user?.emailVerified));
       if (user) {
+        if (lastUidRef.current && lastUidRef.current !== user.uid) {
+          setProfile(null);
+          queryClient.clear();
+        }
+        setProfileLoading(true);
+        setFirebaseUser(user);
+        setEmailVerified(Boolean(user.emailVerified));
         setAuthError(null);
         setTokenProvider(async () => user.getIdToken());
         await loadProfile(user);
       } else {
+        lastUidRef.current = null;
+        setFirebaseUser(user);
+        setEmailVerified(false);
         setTokenProvider(async () => null);
         setProfile(null);
         setProfileError(null);
+        setProfileLoading(false);
         queryClient.clear();
       }
       if (active) {
@@ -265,6 +281,7 @@ export function AuthProvider({ children }) {
       await signOut(auth);
     }
     setTokenProvider(async () => null);
+    lastUidRef.current = null;
     setFirebaseUser(null);
     setEmailVerified(false);
     setProfile(null);

@@ -59,7 +59,11 @@ function getPageTitle(pathname) {
 export function AppLayout() {
   const location = useLocation();
   const { user, profile, logout } = useAuth();
-  const { data: notifData } = useNotificationsQuery({ page: 1, limit: 1, unreadOnly: true });
+  const isAdmin = profile?.role === 'admin';
+  const { data: notifData } = useNotificationsQuery(
+    { page: 1, limit: 1, unreadOnly: true },
+    { enabled: !isAdmin },
+  );
   const unreadCount = notifData?.unreadCount ?? 0;
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -135,7 +139,6 @@ export function AppLayout() {
   const initials = getInitials(displayName, user?.email);
   const pageTitle = getPageTitle(location.pathname);
 
-  const isAdmin = profile?.role === 'admin';
   const isAdminRoute =
     location.pathname === '/admin' || location.pathname.startsWith('/admin/');
 
