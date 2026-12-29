@@ -16,6 +16,9 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
+  Sparkles,
+  Target,
   Timer,
   X,
 } from 'lucide-react';
@@ -34,8 +37,12 @@ export const NAV_ITEMS = [
   { to: '/exams', label: 'Exam Timetable', icon: CalendarClock },
   { to: '/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/study-planner', label: 'Study Planner', icon: Timer },
+  { to: '/planning', label: 'Exam Planner', icon: Target },
+  { to: '/past-papers', label: 'Past Papers', icon: FileText },
+  { to: '/mock-tests', label: 'Mock Tests', icon: Sparkles },
   { to: '/notifications', label: 'Notifications', icon: Bell, showBadge: true },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/admin', label: 'Admin', icon: ShieldCheck, adminOnly: true },
 ];
 
 const SIDEBAR_STORAGE_KEY = 'campusos.sidebar.collapsed';
@@ -128,10 +135,13 @@ export function AppLayout() {
   const initials = getInitials(displayName, user?.email);
   const pageTitle = getPageTitle(location.pathname);
 
+  const isAdmin = profile?.role === 'admin';
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+
   function renderNavLinks(isCompact) {
     return (
       <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end, showBadge }) => (
+        {visibleNavItems.map(({ to, label, icon: Icon, end, showBadge }) => (
           <NavLink
             key={to}
             to={to}

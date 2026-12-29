@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPE_VALUES = [
   'document_failed',
   'summary_ready',
   'summary_failed',
+  'announcement',
 ];
 
 export const NOTIFICATION_SOURCE_TYPES = [
@@ -17,6 +18,7 @@ export const NOTIFICATION_SOURCE_TYPES = [
   'exam',
   'study_session',
   'document',
+  'announcement',
 ];
 
 const transformDoc = (_doc, ret) => {

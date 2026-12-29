@@ -41,6 +41,12 @@ const mcqQuestionSchema = new mongoose.Schema(
         message: 'page must be an integer >= 1',
       },
     },
+    topic: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 120,
+    },
   },
   { _id: false },
 );

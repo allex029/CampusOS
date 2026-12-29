@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AppError, Errors } from '../utils/AppError.js';
+import { recordAiUsage } from '../middleware/aiQuota.js';
 import { estimateTokens, reconcileGroqTokens, reserveGroqBudget } from './llmLimiter.service.js';
 
 export const SYSTEM_PROMPT = [
@@ -359,6 +360,11 @@ export async function generateNotesAnswer({
         reservedTokens: budget.reservedTokens,
         actualTokens: completion.usage.total_tokens,
       });
+      recordAiUsage({
+        provider: 'groq',
+        model: completion?.model || model,
+        tokens: completion.usage.total_tokens,
+      }).catch(() => {});
     }
 
     let parsed;
@@ -381,6 +387,11 @@ export async function generateNotesAnswer({
     };
   } catch (err) {
     clearTimeout(timer);
+    if (isRateLimitError(err)) {
+      recordAiUsage({ provider: 'groq', model, isError: true, is429: true }).catch(() => {});
+    } else if (!(err instanceof AppError)) {
+      recordAiUsage({ provider: 'groq', model, isError: true }).catch(() => {});
+    }
     if (err instanceof AppError) throw err;
     throw mapGroqError(err);
   }
@@ -439,6 +450,11 @@ export async function generateGeneralAnswer({
         reservedTokens: budget.reservedTokens,
         actualTokens: completion.usage.total_tokens,
       });
+      recordAiUsage({
+        provider: 'groq',
+        model: completion?.model || model,
+        tokens: completion.usage.total_tokens,
+      }).catch(() => {});
     }
 
     if (
@@ -455,6 +471,11 @@ export async function generateGeneralAnswer({
     };
   } catch (err) {
     clearTimeout(timer);
+    if (isRateLimitError(err)) {
+      recordAiUsage({ provider: 'groq', model, isError: true, is429: true }).catch(() => {});
+    } else if (!(err instanceof AppError)) {
+      recordAiUsage({ provider: 'groq', model, isError: true }).catch(() => {});
+    }
     if (err instanceof AppError) throw err;
     throw mapGroqError(err);
   }

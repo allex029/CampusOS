@@ -65,6 +65,8 @@ const envSchema = z.object({
 
   ATTENDANCE_WARN_THRESHOLD: z.coerce.number().min(1).max(100).default(75),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(10485760),
+  ADMIN_EMAILS: z.string().optional().default(''),
+  DEFAULT_DAILY_AI_LIMIT: z.coerce.number().int().positive().default(100),
 
   FIREBASE_PROJECT_ID: z.string().optional().default(''),
   FIREBASE_CLIENT_EMAIL: z.string().optional().default(''),
@@ -91,6 +93,9 @@ export function loadEnv(source = process.env) {
     ...config,
     corsOrigins: config.CORS_ORIGINS.split(',')
       .map((s) => s.trim())
+      .filter(Boolean),
+    adminEmails: config.ADMIN_EMAILS.split(',')
+      .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
     isProd: config.NODE_ENV === 'production',
     isTest: config.NODE_ENV === 'test',

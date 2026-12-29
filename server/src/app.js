@@ -17,6 +17,9 @@ import notificationsRoutes from './routes/notifications.routes.js';
 import mcqRoutes from './routes/mcq.routes.js';
 import summaryRoutes from './routes/summary.routes.js';
 import flashcardRoutes from './routes/flashcard.routes.js';
+import adminRoutes from './routes/admin.routes.js';
+import planningRoutes from './routes/planning.routes.js';
+import studyToolsRoutes from './routes/studyTools.routes.js';
 
 const PROTECTED_PREFIXES = [
   '/me',
@@ -33,6 +36,11 @@ const PROTECTED_PREFIXES = [
   '/mcqs',
   '/summaries',
   '/flashcards',
+  '/admin',
+  '/planning',
+  '/past-papers',
+  '/mock-tests',
+  '/exports',
 ];
 
 function isProtectedPath(path) {
@@ -95,6 +103,9 @@ export function createApp() {
   app.use('/api/v1', mcqRoutes);
   app.use('/api/v1', summaryRoutes);
   app.use('/api/v1', flashcardRoutes);
+  app.use('/api/v1', adminRoutes);
+  app.use('/api/v1', planningRoutes);
+  app.use('/api/v1', studyToolsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

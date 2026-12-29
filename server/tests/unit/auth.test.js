@@ -135,6 +135,12 @@ describe('User model', () => {
       attendanceThreshold: 75,
       ragDocVersion: 1,
       useGeneralFallback: true,
+      role: 'student',
+      isBlocked: false,
+      blockedReason: '',
+      blockedAt: null,
+      dailyAiLimit: null,
+      lastActiveAt: null,
     });
   });
 });
@@ -217,16 +223,19 @@ describe('auth middleware', () => {
       uid: 'u1',
       email: 'alice@example.com',
       name: 'Alice Smith',
+      emailVerified: false,
     });
     expect(parseTestStubToken('test:u1:alice@example.com:Name:With:Colons')).toEqual({
       uid: 'u1',
       email: 'alice@example.com',
       name: 'Name:With:Colons',
+      emailVerified: false,
     });
     expect(parseTestStubToken('test:u1:alice@example.com')).toEqual({
       uid: 'u1',
       email: 'alice@example.com',
       name: 'alice',
+      emailVerified: false,
     });
     expect(parseTestStubToken('test:onlyuid')).toBeNull();
     expect(parseTestStubToken('test:u1:not-an-email:Name')).toBeNull();
@@ -276,6 +285,9 @@ describe('auth middleware', () => {
       attendanceThreshold: 75,
       ragDocVersion: 1,
       useGeneralFallback: true,
+      role: 'student',
+      isBlocked: false,
+      dailyAiLimit: null,
     });
   });
 

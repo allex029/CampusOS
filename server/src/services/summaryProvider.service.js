@@ -1,6 +1,7 @@
 import Groq from 'groq-sdk';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { recordAiUsage } from '../middleware/aiQuota.js';
 import { AppError, Errors } from '../utils/AppError.js';
 import {
   estimateTokens,
@@ -252,6 +253,7 @@ export function createNvidiaProvider({
             }
 
             if (response.status === 429) {
+              recordAiUsage({ provider: 'nvidia', model, isError: true, is429: true }).catch(() => {});
               const httpErr = createHttpError(429, errMsg, response.headers);
               const daily = isDailyQuotaError(httpErr);
               const retryAfterMs = parseRetryAfterMs(httpErr) ?? (daily ? 60 * 60 * 1000 : 15_000);
@@ -284,6 +286,15 @@ export function createNvidiaProvider({
           }
 
           const tokensUsed = payload?.usage?.total_tokens ?? estimated;
+          const remReq = response.headers?.get?.('x-ratelimit-remaining-requests');
+          const remTok = response.headers?.get?.('x-ratelimit-remaining-tokens');
+          recordAiUsage({
+            provider: 'nvidia',
+            model: payload?.model || model,
+            tokens: tokensUsed,
+            remainingRequests: remReq !== null && remReq !== undefined ? Number(remReq) : null,
+            remainingTokens: remTok !== null && remTok !== undefined ? Number(remTok) : null,
+          }).catch(() => {});
           return {
             content,
             provider: 'nvidia',
@@ -383,6 +394,11 @@ export function createGroqSummaryProvider({
           reservedTokens: budget.reservedTokens,
           actualTokens,
         });
+        recordAiUsage({
+          provider: 'groq',
+          model: completion?.model || model,
+          tokens: actualTokens,
+        }).catch(() => {});
 
         return {
           content,
@@ -392,6 +408,7 @@ export function createGroqSummaryProvider({
         };
       } catch (err) {
         if (getHttpStatus(err) === 429 || err?.name === 'RateLimitError') {
+          recordAiUsage({ provider: 'groq', model, isError: true, is429: true }).catch(() => {});
           const daily = isDailyQuotaError(err);
           const retryAfterMs = parseRetryAfterMs(err) ?? (daily ? 60 * 60 * 1000 : 15_000);
           const resumeAt = new Date(Date.now() + retryAfterMs);

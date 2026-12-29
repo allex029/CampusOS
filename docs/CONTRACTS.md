@@ -417,3 +417,50 @@ Uncapped, token-aware, resumable **BullMQ** pipeline (`document-summaries` queue
 ### 8.3 Strict Client CSP & COOP (`client/nginx.conf`)
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups` (required for Firebase Google sign-in popup).
 - `Content-Security-Policy` allows ONLY `'self'` plus required Firebase/Google Auth origins (`apis.google.com`, `accounts.google.com`, `www.gstatic.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `www.googleapis.com`, `firebaseinstallations.googleapis.com`, `firebase.googleapis.com`, `*.firebaseapp.com`, `lh3.googleusercontent.com`). No wildcard `*`.
+
+---
+
+## 9. Admin Panel, Planning Tools & Study Features
+
+### 9.1 Roles, Admin Promotion & Blocked Users
+- `User.role`: `"student" | "admin"` (default `"student"`). Users can **never** modify `role`, `isBlocked`, `blockedReason`, `blockedAt`, or `dailyAiLimit` via `PATCH /me` or any student endpoint (`updateProfileSchema` is `.strict()`).
+- `ADMIN_EMAILS`: comma-separated env list (kept **blank** in `.env.example`, never hardcoded). Server grants `role: "admin"` **only** when the verified Firebase ID token contains a matching email **and** `email_verified === true`.
+- CLI grant/revoke: `node server/scripts/set-admin.js <grant|revoke> <email>`.
+- Blocked users (`User.isBlocked === true`) are rejected immediately on the next authenticated API request with `403 FORBIDDEN`. An admin cannot block themselves (`400 BAD_REQUEST`).
+- `requireAdmin` middleware guards every `/api/v1/admin/*` route; non-admins receive `403 FORBIDDEN`. Admins see **counts and metadata only** — never students' PDFs, chats, or summary text.
+
+### 9.2 New Data Models
+- **`AuditLog` (`audit_logs`)**: `{ actorId, actorEmail, action, targetType, targetId, metadata, createdAt }` (read-only via API; immutable).
+- **`Announcement` (`announcements`)**: `{ authorId, authorEmail, title, body, sentCount, createdAt, updatedAt }` (broadcasts `notification` records with `type: "announcement"` to all non-blocked users).
+- **`RevisionPlan` (`revision_plans`)**: `{ userId, title, dailyHours, startDate, endDate, items: [{ date, subjectId?, topic, examId?, durationMinutes, source, studySessionId? }], createdAt, updatedAt }`.
+- **`PastPaper` (`past_papers`)**: `{ userId, subjectId?, name, year?, examType?, fileId, pageCount, status, error, analysis?: { repeatedQuestions: [{ question, occurrences: [{ paperId, paperName, page }] }], importantTopics: [{ topic, frequency, papers: [{ paperId, paperName, page }] }] } }`.
+- **`MockTest` (`mock_tests`)**: `{ userId, documentId?, title, durationMinutes, startedAt, expiresAt, submittedAt?, autoSubmitted, status: "in_progress"|"submitted", questions: [{ question, options, correctIndex, explanation, page, topic }], answers: [number], score, total, percentage }`. Server enforces timer (`expiresAt`) and NEVER returns `correctIndex`/`explanation` while `status === "in_progress"`.
+
+### 9.3 New REST Endpoints (`/api/v1`)
+- **Admin (`/api/v1/admin/*`, `requireAdmin`):**
+  - `GET /admin/overview` (users, active users, documents, summary jobs, GridFS storage bytes)
+  - `GET /admin/ai-usage` (Groq & NVIDIA calls, tokens, errors, 429 count, remaining headers)
+  - `GET /admin/jobs`, `POST /admin/jobs/:id/retry`, `POST /admin/jobs/:id/cancel`
+  - `GET /admin/users` (paginated + search `q`), `PATCH /admin/users/:id/block`, `PATCH /admin/users/:id/unblock`, `PATCH /admin/users/:id/quota`
+  - `GET /admin/health` (MongoDB, Redis, ChromaDB, worker heartbeat)
+  - `GET /admin/announcements`, `POST /admin/announcements`, `DELETE /admin/announcements/:id`
+  - `GET /admin/audit-logs` (paginated, read-only)
+- **Planning (`/api/v1/planning/*`):**
+  - `GET /planning/weak-topics` (aggregated from MCQ attempts: accuracy per topic, mistake count, source page, doc name)
+  - `POST /planning/revision-plan/generate` (body: `{ startDate?, days?, dailyHours, examIds? }` → editable schedule draft)
+  - `GET /planning/revision-plan`, `POST /planning/revision-plan/save` (saves plan & creates `StudySession` entries in Study Planner)
+  - `GET /planning/attendance-calculator` (query: `target?=75` → classes that can be missed or must be attended per subject)
+- **Study Features (`/api/v1/past-papers/*`, `/api/v1/mock-tests/*`, `/api/v1/exports/*`):**
+  - `POST /past-papers` (multipart PDF upload), `GET /past-papers`, `POST /past-papers/analyze`, `DELETE /past-papers/:id`
+  - `POST /mock-tests` (start timed test from ready PDF/MCQ set), `GET /mock-tests`, `GET /mock-tests/:id` (hides answers while in progress!), `PATCH /mock-tests/:id/answers`, `POST /mock-tests/:id/submit` (enforces server timer & auto-submit)
+  - `GET /exports/calendar.ics` (RFC 5545 `.ics` of exams & assignment deadlines)
+  - `GET /exports/summaries/:id/pdf` and `GET /exports/flashcards/pdf` (real downloadable `%PDF-1.4` bytes)
+
+### 9.4 New Client Routes
+- `/admin` (`AdminRoute`, hidden from non-admins in sidebar)
+- `/planning` (`PlanningPage`: weak topics, exam revision planner, attendance calculator)
+- `/past-papers` (`PastPapersPage`: upload & analyze repeated questions/topics)
+- `/mock-tests` (`MockTestsPage`: timed exam mode with auto-submit & review)
+
+### 9.5 Summary Coverage Completeness Fix
+- Scale summary section token/word budget proportionally with batch content and verify after synthesis that **every** page section (`[Pages X-Y]` / key chapter heading) appears in the final summary. Automatically run one targeted retry/repair pass for any missing section so chapters (like Trees/Boosting) are not silently dropped.

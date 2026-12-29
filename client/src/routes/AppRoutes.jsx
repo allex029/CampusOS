@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout.jsx';
 import { ProtectedRoute } from './ProtectedRoute.jsx';
+import { AdminRoute } from './AdminRoute.jsx';
 import { PageLoader } from '../components/ui/StateViews.jsx';
 
 const LandingPage = lazy(() =>
@@ -48,6 +49,18 @@ const SummariesPage = lazy(() =>
 );
 const FlashcardsPage = lazy(() =>
   import('../pages/FlashcardsPage.jsx').then((m) => ({ default: m.FlashcardsPage })),
+);
+const AdminPage = lazy(() =>
+  import('../pages/AdminPage.jsx').then((m) => ({ default: m.AdminPage })),
+);
+const PlanningPage = lazy(() =>
+  import('../pages/PlanningPage.jsx').then((m) => ({ default: m.PlanningPage })),
+);
+const PastPapersPage = lazy(() =>
+  import('../pages/PastPapersPage.jsx').then((m) => ({ default: m.PastPapersPage })),
+);
+const MockTestsPage = lazy(() =>
+  import('../pages/MockTestsPage.jsx').then((m) => ({ default: m.MockTestsPage })),
 );
 
 function FullPageFallback() {
@@ -115,6 +128,17 @@ export function AppRoutes() {
         <Route path="/study-planner" element={withSuspense(<StudyPlannerPage />)} />
         <Route path="/notifications" element={withSuspense(<NotificationsPage />)} />
         <Route path="/settings" element={withSuspense(<SettingsPage />)} />
+        <Route path="/planning" element={withSuspense(<PlanningPage />)} />
+        <Route path="/past-papers" element={withSuspense(<PastPapersPage />)} />
+        <Route path="/mock-tests" element={withSuspense(<MockTestsPage />)} />
+        <Route
+          path="/admin"
+          element={
+            <AdminRoute>
+              {withSuspense(<AdminPage />)}
+            </AdminRoute>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

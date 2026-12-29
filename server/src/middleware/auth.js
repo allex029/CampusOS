@@ -73,11 +73,24 @@ export function parseTestStubToken(token) {
 
   const uid = parts[0].trim();
   const email = parts[1].trim().toLowerCase();
-  const rawName = parts.slice(2).join(':').trim();
+  let emailVerified = false;
+  let nameParts = parts.slice(2);
+  const lastPart = nameParts[nameParts.length - 1]?.trim().toLowerCase();
+  if (lastPart === 'verified' || lastPart === 'unverified') {
+    emailVerified = lastPart === 'verified';
+    nameParts = nameParts.slice(0, -1);
+  }
+  const rawName = nameParts.join(':').trim();
   const name = rawName || email.split('@')[0];
 
   if (!uid || !email || !email.includes('@') || !name) return null;
-  return { uid, email, name };
+  return { uid, email, name, emailVerified };
+}
+
+export function isConfiguredAdminEmail(email, emailVerified) {
+  if (!emailVerified || !email) return false;
+  const normalized = String(email).trim().toLowerCase();
+  return Array.isArray(env.adminEmails) && env.adminEmails.includes(normalized);
 }
 
 export function toRequestUser(userDoc) {
@@ -93,6 +106,9 @@ export function toRequestUser(userDoc) {
     attendanceThreshold: raw.attendanceThreshold ?? 75,
     ragDocVersion: raw.ragDocVersion ?? 1,
     useGeneralFallback: raw.useGeneralFallback !== false,
+    role: raw.role === 'admin' ? 'admin' : 'student',
+    isBlocked: Boolean(raw.isBlocked),
+    dailyAiLimit: raw.dailyAiLimit ?? null,
   };
 }
 
@@ -163,8 +179,10 @@ async function verifyToken(token) {
 }
 
 async function upsertUser({ uid, email, name, emailVerified = false }) {
+  const shouldGrantAdmin = isConfiguredAdminEmail(email, emailVerified);
+  let user;
   try {
-    return await User.findOneAndUpdate(
+    user = await User.findOneAndUpdate(
       { firebaseUid: uid },
       {
         $setOnInsert: {
@@ -176,7 +194,9 @@ async function upsertUser({ uid, email, name, emailVerified = false }) {
           timezone: env.DEFAULT_TIMEZONE,
           attendanceThreshold: env.ATTENDANCE_WARN_THRESHOLD,
           ragDocVersion: 1,
+          ...(shouldGrantAdmin ? { role: 'admin' } : {}),
         },
+        ...(shouldGrantAdmin ? { $set: { role: 'admin' } } : {}),
       },
       {
         upsert: true,
@@ -189,31 +209,49 @@ async function upsertUser({ uid, email, name, emailVerified = false }) {
     // or link an existing verified-email account across auth providers (e.g. Google <-> password).
     if (err?.code === 11000) {
       const existingByUid = await User.findOne({ firebaseUid: uid });
-      if (existingByUid) return existingByUid;
+      if (existingByUid) {
+        user = existingByUid;
+      } else {
+        const isEmailDuplicate =
+          Boolean(err?.keyPattern?.email) ||
+          Boolean(err?.keyValue?.email) ||
+          /dup key.*email/i.test(String(err?.message || '')) ||
+          /index:\s*email/i.test(String(err?.message || ''));
 
-      const isEmailDuplicate =
-        Boolean(err?.keyPattern?.email) ||
-        Boolean(err?.keyValue?.email) ||
-        /dup key.*email/i.test(String(err?.message || '')) ||
-        /index:\s*email/i.test(String(err?.message || ''));
-
-      if (isEmailDuplicate) {
-        if (emailVerified === true) {
-          const linked = await User.findOneAndUpdate(
-            { email },
-            { $set: { firebaseUid: uid } },
-            { returnDocument: 'after' },
-          );
-          if (linked) return linked;
-        } else {
-          throw Errors.conflict(
-            'An account with this email already exists. Please verify your email or sign in with your original provider.',
-          );
+        if (isEmailDuplicate) {
+          if (emailVerified === true) {
+            const linked = await User.findOneAndUpdate(
+              { email },
+              {
+                $set: {
+                  firebaseUid: uid,
+                  ...(shouldGrantAdmin ? { role: 'admin' } : {}),
+                },
+              },
+              { returnDocument: 'after' },
+            );
+            if (linked) user = linked;
+          } else {
+            throw Errors.conflict(
+              'An account with this email already exists. Please verify your email or sign in with your original provider.',
+            );
+          }
         }
       }
     }
-    throw err;
+    if (!user) throw err;
   }
+
+  // Ensure existing user with verified ADMIN_EMAILS claim is promoted (never demote script-granted admins)
+  if (user && shouldGrantAdmin && user.role !== 'admin') {
+    user = await User.findByIdAndUpdate(
+      user._id,
+      { $set: { role: 'admin' } },
+      { returnDocument: 'after' },
+    );
+  }
+
+  return user;
 }
 
 export async function authenticate(req, _res, next) {
@@ -229,9 +267,30 @@ export async function authenticate(req, _res, next) {
       return next(Errors.unauthorized('Failed to resolve authenticated user'));
     }
 
+    if (user.isBlocked) {
+      return next(Errors.forbidden('Your account has been blocked by an administrator.'));
+    }
+
+    // Throttled lastActiveAt update (non-blocking best effort)
+    const now = Date.now();
+    const lastActive = user.lastActiveAt ? new Date(user.lastActiveAt).getTime() : 0;
+    if (now - lastActive > 5 * 60 * 1000 && typeof User.updateOne === 'function') {
+      User.updateOne({ _id: user._id }, { $set: { lastActiveAt: new Date(now) } }).catch(() => {});
+    }
+
     req.user = toRequestUser(user);
     return next();
   } catch (err) {
     return next(err);
   }
+}
+
+export function requireAdmin(req, _res, next) {
+  if (!req.user) {
+    return next(Errors.unauthorized('Authentication required'));
+  }
+  if (req.user.role !== 'admin') {
+    return next(Errors.forbidden('Administrator access required'));
+  }
+  return next();
 }

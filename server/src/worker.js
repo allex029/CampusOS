@@ -10,6 +10,27 @@ export async function startWorkers() {
   const connection = getQueueRedis();
   const activeWorkers = [];
 
+  // Publish worker heartbeat to Redis for Admin System Health monitoring
+  const writeHeartbeat = () => {
+    try {
+      if (connection && typeof connection.set === 'function') {
+        connection
+          .set(
+            'campusos:worker:heartbeat',
+            JSON.stringify({ timestamp: new Date().toISOString(), pid: process.pid }),
+            'EX',
+            60,
+          )
+          .catch(() => {});
+      }
+    } catch {
+      // Ignore heartbeat errors
+    }
+  };
+  writeHeartbeat();
+  const heartbeatTimer = setInterval(writeHeartbeat, 15_000);
+  if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
+
   const reminderWorker = startReminderWorker(connection);
   activeWorkers.push(reminderWorker);
 
@@ -53,6 +74,7 @@ export async function startWorkers() {
   return async () => {
     if (stopped) return;
     stopped = true;
+    clearInterval(heartbeatTimer);
     logger.info({ count: activeWorkers.length }, 'Stopping BullMQ workers');
     await Promise.all(
       activeWorkers.map((worker) =>
