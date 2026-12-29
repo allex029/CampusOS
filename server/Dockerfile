@@ -35,6 +35,7 @@ RUN mkdir -p /home/node/.cache/huggingface && \
 
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node server/scripts ./scripts
 COPY --chown=node:node server/src ./src
 
 USER node

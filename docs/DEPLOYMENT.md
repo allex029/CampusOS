@@ -77,3 +77,5 @@ Before deploying anywhere (with approval):
 4. Set `VITE_API_BASE_URL` and `VITE_FIREBASE_*` build variables in Vercel.
 5. Set `EMBEDDED_WORKER=true` if not running a separate worker instance.
 6. Verify `GET /api/v1/health` and `GET /api/v1/ready` return `200` after deployment.
+7. Set `ADMIN_EMAILS` to comma-separated **verified** Firebase admin email addresses (leave blank in `.env.example`), or grant/revoke manually via `node server/scripts/set-admin.js <grant|revoke> <email>`.
+8. Set `DEFAULT_DAILY_AI_LIMIT` (default `100`) to cap per-user daily AI requests on free-tier APIs.

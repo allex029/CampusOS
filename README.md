@@ -73,6 +73,8 @@ Copy `.env.example` to `.env` and never commit `.env` or service account JSON fi
 | `RAG_TOP_K` / `RAG_SIMILARITY_THRESHOLD` | `5` / `0.30` | Retrieval count and minimum cosine similarity |
 | `UPLOAD_MAX_BYTES` | `10485760` | Max PDF upload size (10 MB) |
 | `ATTENDANCE_WARN_THRESHOLD` | `75` | Default attendance warning threshold (%) |
+| `ADMIN_EMAILS` | *(blank)* | Comma-separated verified Firebase email addresses granted admin role |
+| `DEFAULT_DAILY_AI_LIMIT` | `100` | Default per-user daily AI request cap enforced across AI endpoints |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | — | Firebase Admin credentials (or `FIREBASE_SERVICE_ACCOUNT_JSON`) |
 | `VITE_API_BASE_URL`, `VITE_FIREBASE_*` | `/api/v1` / — | Build-time public web config for Vite |
 

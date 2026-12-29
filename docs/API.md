@@ -253,3 +253,29 @@ All endpoints require authentication, enforce `req.user.id` ownership (`404` on 
 | `GET` | `/flashcards` | Paginated; filters: `documentId`, `dueOnly=true`. |
 | `PATCH` | `/flashcards/:id/review` | Body: `{ confidence: "again" \| "hard" \| "good" \| "easy" }`. Updates spaced `nextReviewAt`. |
 | `DELETE` | `/flashcards/:id` | Deletes flashcard. |
+
+---
+
+## 8. Admin Panel, Planning & Study Tools
+
+### Admin (`/api/v1/admin/*`, `requireAdmin` — non-admins receive `403`, metadata only)
+- `GET /admin/overview` — counts (users, active 7d, blocked, documents, summary jobs, GridFS storage bytes).
+- `GET /admin/ai-usage` — Groq & NVIDIA calls, tokens, errors, 429 count, remaining rate-limit headers.
+- `GET /admin/jobs`, `POST /admin/jobs/:id/retry`, `POST /admin/jobs/:id/cancel` — monitor/control summary jobs (no PDF/summary text exposed).
+- `GET /admin/users` (paginated, search `q`), `PATCH /admin/users/:id/block` (self-block returns `400`), `PATCH /admin/users/:id/unblock`, `PATCH /admin/users/:id/quota`.
+- `GET /admin/health` — MongoDB, Redis, ChromaDB, and worker heartbeat.
+- `GET /admin/announcements`, `POST /admin/announcements` (broadcasts `Notification` records to non-blocked users), `DELETE /admin/announcements/:id`.
+- `GET /admin/audit-logs` — paginated, read-only audit trail.
+
+### Planning (`/api/v1/planning/*`)
+- `GET /planning/weak-topics` — MCQ mistake aggregation with accuracy, source document, and page.
+- `GET /planning/attendance-calculator?target=75` — classes that can be missed or must be attended per subject.
+- `POST /planning/revision-plan/generate` — editable daily schedule draft from exams, weak topics, and pending assignments.
+- `GET /planning/revision-plan`, `POST /planning/revision-plan/save` — saves plan & creates `StudySession` entries.
+
+### Study Tools (`/api/v1/past-papers/*`, `/api/v1/mock-tests/*`, `/api/v1/exports/*`)
+- `POST /past-papers`, `GET /past-papers`, `POST /past-papers/analyze`, `DELETE /past-papers/:id` — upload and analyze past exam PDFs for repeated questions & important topics with verified paper/page citations.
+- `POST /mock-tests`, `GET /mock-tests`, `GET /mock-tests/:id`, `PATCH /mock-tests/:id/answers`, `POST /mock-tests/:id/submit` — server-timed mock exams (`expiresAt`, auto-submit on expiry, answers hidden while `in_progress`).
+- `GET /exports/summaries/:id/pdf` — downloadable `%PDF-1.4` summary export.
+- `GET /exports/flashcards/pdf?documentId=...` — downloadable `%PDF-1.4` flashcards export.
+- `GET /exports/calendar.ics` — RFC 5545 `.ics` calendar export of exams & deadlines.

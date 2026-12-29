@@ -59,7 +59,13 @@ Expected: `"status": "ready"` with `mongo`, `redis`, and `chroma` all `"up"`.
 2. **Summaries (`/summaries`):** Summarize the whole document or a specific page range (processed in chunked batches to stay within Groq free-tier TPM limits) and view extracted key points.
 3. **Flashcards (`/flashcards`):** Generate flashcards grounded in PDF pages, filter **Due only**, flip cards with Space/Enter or click, and rate `Again` / `Hard` / `Good` / `Easy` for spaced review scheduling.
 
-### 8. Optional: Reset Demo State
+### 8. Planning, Study Tools & Admin Panel (`/planning`, `/past-papers`, `/mock-tests`, `/admin`)
+1. **Exam Planner (`/planning`):** Inspect weak MCQ topics (accuracy & source page), generate & edit a daily revision schedule saved to Study Planner, and adjust the Attendance Calculator target percentage.
+2. **Past Papers (`/past-papers`) & Mock Tests (`/mock-tests`):** Upload past exam PDFs to extract repeated questions & important topics with paper/page citations. Start a server-timed mock test (answers hidden until submit, auto-submit on expiry).
+3. **Exports:** Click **Export PDF** on Summaries/Flashcards (real `%PDF-1.4`) and **Export .ics** on Exam Timetable (RFC 5545 calendar file).
+4. **Admin Panel (`/admin`, verified `ADMIN_EMAILS` users only):** Review Overview counts, Groq/NVIDIA AI usage, summary job monitor (retry/cancel), user search/block/quota controls, system health + worker heartbeat, announcements, and read-only audit logs.
+
+### 9. Optional: Reset Demo State
 To wipe all demo data and volumes afterwards:
 ```powershell
 run.bat reset
