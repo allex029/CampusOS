@@ -29,6 +29,214 @@ export const DEFAULT_MAX_BATCH_TOKENS = () => env.SUMMARY_MAX_BATCH_TOKENS ?? 18
 export const DEFAULT_MAX_REDUCE_TOKENS = () => env.SUMMARY_MAX_REDUCE_TOKENS ?? 1600;
 const EST_SECONDS_PER_CALL = 8; // Conservative pacing estimate on free-tier APIs
 
+const HEADING_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was', 'were',
+  'page', 'pages', 'section', 'chapter', 'unit', 'part', 'overview', 'introduction',
+  'summary', 'conclusion', 'notes', 'study', 'guide', 'lecture', 'review', 'topic',
+  'topics', 'key', 'points', 'example', 'examples', 'about', 'using', 'based', 'over',
+]);
+
+/**
+ * Scales the map-stage output token budget proportionally to batch size so dense
+ * multi-page batches (e.g. Pages 3-4 with multiple chapters) are never truncated.
+ */
+export function computeMapMaxTokens(batch) {
+  const estimated = Number(batch?.estimatedTokens) || estimateTokens(batch?.text || '') || 800;
+  return Math.min(1100, Math.max(600, Math.round(estimated * 0.6)));
+}
+
+export function computeReduceMaxTokens(groupText) {
+  const estimated = estimateTokens(groupText || '') || 900;
+  return Math.min(1200, Math.max(700, Math.round(estimated * 0.55)));
+}
+
+function normalizeForMatch(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function significantTerms(value = '') {
+  return normalizeForMatch(value)
+    .split(' ')
+    .filter((w) => w.length >= 4 && !HEADING_STOP_WORDS.has(w));
+}
+
+/**
+ * Extracts distinctive chapter/section headings from raw batch text so we can verify
+ * every major topic survives map -> reduce -> final JSON synthesis.
+ */
+export function extractSectionHeadings(text = '', { maxHeadings = 6 } = {}) {
+  const cleaned = String(text || '').replace(/\[Pages?\s+\d+(?:-\d+)?\]/gi, '');
+  const lines = cleaned
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 3 && l.length <= 90);
+
+  const headings = [];
+  const seen = new Set();
+
+  const pushHeading = (candidate) => {
+    const clean = String(candidate || '')
+      .replace(/^#+\s*/, '')
+      .replace(/^(\d+(?:\.\d+)*|[ivxIVX]+)[.):\s-]+/, '')
+      .replace(/[:\-–—]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (clean.length < 3 || clean.length > 72) return;
+    if (significantTerms(clean).length === 0) return;
+    const norm = normalizeForMatch(clean);
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    headings.push(clean);
+  };
+
+  for (const line of lines) {
+    // 1. Markdown headings (# Heading)
+    if (/^#{1,4}\s+\S/.test(line)) {
+      pushHeading(line);
+      continue;
+    }
+    // 2. Numbered or Chapter/Unit/Section headings
+    if (/^(?:chapter|unit|section|part)\s+\d+[:.\s-]+/i.test(line)) {
+      pushHeading(line.replace(/^(?:chapter|unit|section|part)\s+\d+[:.\s-]+/i, ''));
+      continue;
+    }
+    if (/^\d+(?:\.\d+){0,2}[.)]\s+[A-Z]/.test(line)) {
+      pushHeading(line);
+      continue;
+    }
+    // 3. ALL-CAPS short header lines
+    if (line.length <= 55 && /[A-Z]{3}/.test(line) && line === line.toUpperCase() && !/[.!?]$/.test(line)) {
+      pushHeading(line);
+      continue;
+    }
+    // 4. Short standalone Title Case lines without sentence-ending punctuation
+    const words = line.split(/\s+/);
+    if (
+      words.length >= 1 &&
+      words.length <= 7 &&
+      !/[.!?,;]$/.test(line) &&
+      words.every((w) => /^(?:[A-Z0-9]|and$|of$|the$|in$|for$|to$|vs\.?$|&$|with$|on$)/.test(w))
+    ) {
+      pushHeading(line);
+    }
+  }
+
+  return headings.slice(0, maxHeadings);
+}
+
+function headingCoveredInText(heading, normalizedHaystack) {
+  const normHeading = normalizeForMatch(heading);
+  if (!normHeading) return true;
+  if (normalizedHaystack.includes(normHeading)) return true;
+
+  const terms = significantTerms(heading);
+  if (terms.length === 0) return true;
+  const matched = terms.filter((term) => {
+    if (normalizedHaystack.includes(term)) return true;
+    // Allow simple singular/plural stem match (e.g. "tree" vs "trees")
+    const stem = term.length > 5 && term.endsWith('s') ? term.slice(0, -1) : term;
+    return stem.length >= 4 && normalizedHaystack.includes(stem);
+  });
+
+  // Require at least half of meaningful terms (rounded up) or >= 1 for 1-2 word headings
+  const needed = terms.length <= 2 ? 1 : Math.ceil(terms.length * 0.5);
+  return matched.length >= needed;
+}
+
+/**
+ * Checks whether EVERY batch's major headings appear in the final synthesized summary & keyPoints.
+ * Returns any missing sections with page ranges, missing headings, and grounded excerpts.
+ */
+export function detectMissingSections({ batches = [], summaryText = '', keyPoints = [] } = {}) {
+  const haystack = normalizeForMatch(
+    [summaryText, ...(Array.isArray(keyPoints) ? keyPoints : [])].join(' '),
+  );
+
+  const missing = [];
+  for (let i = 0; i < batches.length; i += 1) {
+    const batch = batches[i];
+    if (!batch) continue;
+    const rawSource = String(batch.text || '');
+    const headings = extractSectionHeadings(rawSource);
+
+    if (headings.length > 0) {
+      const missingHeadings = headings.filter((h) => !headingCoveredInText(h, haystack));
+      // Flag batch if any distinctive heading is absent (e.g. Trees/Boosting on page 4)
+      if (missingHeadings.length > 0) {
+        const excerptSource = String(batch.partialSummary || rawSource).trim();
+        missing.push({
+          index: batch.index ?? i,
+          startPage: batch.startPage,
+          endPage: batch.endPage,
+          headings: missingHeadings,
+          excerpt: excerptSource.slice(0, 900),
+        });
+      }
+      continue;
+    }
+
+    // Fallback when a batch has no formatted headings: verify distinctive keywords from the batch
+    const batchTerms = [...new Set(significantTerms(batch.partialSummary || rawSource))].slice(0, 6);
+    if (batchTerms.length >= 2) {
+      const anyMatch = batchTerms.some((term) => haystack.includes(term));
+      if (!anyMatch) {
+        missing.push({
+          index: batch.index ?? i,
+          startPage: batch.startPage,
+          endPage: batch.endPage,
+          headings: batchTerms.slice(0, 3),
+          excerpt: String(batch.partialSummary || rawSource).trim().slice(0, 900),
+        });
+      }
+    }
+  }
+
+  return missing;
+}
+
+export function buildRepairMessages({
+  currentSummary,
+  currentKeyPoints = [],
+  missingSections = [],
+  documentName,
+  startPage,
+  endPage,
+}) {
+  const safeDocName = sanitizeUntrustedContext(documentName || 'Document');
+  const missingBlock = missingSections
+    .map((sec) => {
+      const label = sec.startPage === sec.endPage ? `Page ${sec.startPage}` : `Pages ${sec.startPage}-${sec.endPage}`;
+      const missingList = (sec.headings || []).join(', ');
+      return `[${label} — Missing: ${missingList}]\n${sanitizeUntrustedContext(sec.excerpt || '')}`;
+    })
+    .join('\n\n');
+
+  const userContent = [
+    `Repair the study summary for "${safeDocName}" (pages ${startPage}-${endPage}).`,
+    'The draft summary below accidentally omitted one or more sections/topics from the document.',
+    'Integrate ALL missing sections listed inside <context_data> cleanly into the summary and keyPoints while keeping every accurate point already covered.',
+    'Do NOT invent facts. Keep output concise and well-structured.',
+    '',
+    'Current draft JSON:',
+    JSON.stringify({ summary: currentSummary, keyPoints: currentKeyPoints }),
+    '',
+    '<context_data>',
+    missingBlock,
+    '</context_data>',
+    '',
+    'Return ONLY valid JSON: {"summary": "...", "keyPoints": ["...", "..."]}.',
+  ].join('\n');
+
+  return [
+    { role: 'system', content: SUMMARY_SYSTEM_PROMPT },
+    { role: 'user', content: userContent },
+  ];
+}
+
 export const SUMMARY_SYSTEM_PROMPT = [
   'You are CampusOS Study Assistant, a concise academic summarization assistant.',
   'Summarize ONLY the factual content inside <context_data>...</context_data>.',
@@ -881,6 +1089,7 @@ export async function processSummaryJob({
           fallback: providerBundle.fallback,
           messages: mapMessages,
           jsonMode: false,
+          maxTokens: computeMapMaxTokens(batches[i]),
         });
         partialText = res.content;
         usedTokens = res.tokensUsed;
@@ -994,6 +1203,7 @@ export async function processSummaryJob({
               isReduceStep: true,
             }),
             jsonMode: false,
+            maxTokens: computeReduceMaxTokens(groupText),
           });
           mergedText = res.content;
           usedTokens = res.tokensUsed;
@@ -1057,6 +1267,70 @@ export async function processSummaryJob({
     job.tokensUsed += finalResult.tokensUsed;
     job.provider = finalResult.provider || job.provider;
     job.model = finalResult.model || job.model;
+
+    // --- Targeted 1-pass coverage check & repair so no chapter/section is silently dropped ---
+    const batchesForCoverage = batches.map((b, idx) => ({
+      index: b.index ?? idx,
+      startPage: b.startPage,
+      endPage: b.endPage,
+      text: b.text,
+      partialSummary: job.batches[idx]?.partialSummary || '',
+    }));
+    const missingSections = detectMissingSections({
+      batches: batchesForCoverage,
+      summaryText: finalResult.summary,
+      keyPoints: finalResult.keyPoints,
+    });
+
+    if (missingSections.length > 0) {
+      if (useStub) {
+        const additions = missingSections.map((sec) => {
+          const pageLabel = sec.startPage === sec.endPage ? `page ${sec.startPage}` : `pages ${sec.startPage}-${sec.endPage}`;
+          return `Also covers ${sec.headings.join(', ')} (${pageLabel}): ${sec.excerpt.replace(/\s+/g, ' ').slice(0, 120)}`;
+        });
+        finalResult = {
+          ...finalResult,
+          summary: `${finalResult.summary} ${additions.join(' ')}`.trim(),
+          keyPoints: [...finalResult.keyPoints, ...additions].slice(0, MAX_KEY_POINTS),
+        };
+      } else {
+        try {
+          const repairMessages = buildRepairMessages({
+            currentSummary: finalResult.summary,
+            currentKeyPoints: finalResult.keyPoints,
+            missingSections,
+            documentName: doc.name,
+            startPage: bounds.startPage,
+            endPage: bounds.endPage,
+          });
+          const repaired = await generateFinalStructured({
+            primary: providerBundle.primary,
+            fallback: providerBundle.fallback,
+            messages: repairMessages,
+          });
+          job.callCount += repaired.calls;
+          job.tokensUsed += repaired.tokensUsed;
+          job.provider = repaired.provider || job.provider;
+          job.model = repaired.model || job.model;
+          finalResult = {
+            ...finalResult,
+            summary: repaired.summary,
+            keyPoints: repaired.keyPoints,
+            provider: repaired.provider || finalResult.provider,
+            model: repaired.model || finalResult.model,
+          };
+          logger.info(
+            { summaryJobId: String(job._id), repairedSections: missingSections.length },
+            'Completed targeted summary coverage repair pass',
+          );
+        } catch (repairErr) {
+          logger.warn(
+            { errMessage: repairErr?.message, summaryJobId: String(job._id), missingSections: missingSections.length },
+            'Targeted summary coverage repair pass skipped; keeping valid draft summary',
+          );
+        }
+      }
+    }
 
     return finalizeSummaryJob({ job, doc, bounds, pageCount, finalResult, userId });
   } catch (err) {

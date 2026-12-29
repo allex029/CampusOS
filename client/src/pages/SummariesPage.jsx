@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   Layers,
   ListChecks,
@@ -15,6 +16,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { studyToolsApi } from '../api/studyTools.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDocumentsQuery } from '../hooks/useRag.js';
@@ -120,6 +122,7 @@ export function SummariesPage() {
   const [filterDocId, setFilterDocId] = useState('');
   const [lastGeneratedId, setLastGeneratedId] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [exportingId, setExportingId] = useState(null);
 
   const {
     data: docsRes,
@@ -283,6 +286,19 @@ export function SummariesPage() {
       toast.success('Resuming summary job from last finished batch.');
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not resume summary job.'));
+    }
+  }
+
+  async function handleExportPdf(item) {
+    setExportingId(item.id);
+    try {
+      const baseName = String(item.documentName || 'summary').replace(/\.pdf$/i, '');
+      await studyToolsApi.exportSummaryPdf(item.id, `${baseName}_summary.pdf`);
+      toast.success('Summary PDF downloaded.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to export summary PDF.'));
+    } finally {
+      setExportingId(null);
     }
   }
 
@@ -714,6 +730,16 @@ export function SummariesPage() {
                       <span className="text-xs text-slate-400">
                         {formatDateTime(item.createdAt, timezone)}
                       </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={exportingId === item.id}
+                        aria-label={`Export PDF for ${item.documentName}`}
+                        onClick={() => handleExportPdf(item)}
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Export PDF
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon"

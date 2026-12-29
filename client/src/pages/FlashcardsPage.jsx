@@ -5,12 +5,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   FileText,
   Layers,
   RotateCcw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { studyToolsApi } from '../api/studyTools.api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDocumentsQuery } from '../hooks/useRag.js';
 import {
@@ -85,6 +87,7 @@ export function FlashcardsPage() {
   const [deckIndex, setDeckIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
   const { data: docsRes, isLoading: docsLoading } = useDocumentsQuery({
     status: 'ready',
@@ -177,6 +180,18 @@ export function FlashcardsPage() {
     }
   }
 
+  async function handleExportPdf() {
+    setExporting(true);
+    try {
+      await studyToolsApi.exportFlashcardsPdf(documentFilter || undefined);
+      toast.success('Flashcards PDF downloaded.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to export flashcards PDF.'));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleConfirmDelete() {
     if (!deleting) return;
     try {
@@ -216,13 +231,25 @@ export function FlashcardsPage() {
             Generate AI flashcards grounded in your PDFs and revise with spaced repetition.
           </p>
         </div>
-        <Link
-          to="/notes-chat"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1e2e4f]"
-        >
-          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-          Manage Notes
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={exporting}
+            disabled={cards.length === 0}
+            onClick={handleExportPdf}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export PDF
+          </Button>
+          <Link
+            to="/notes-chat"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1e2e4f]"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            Manage Notes
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

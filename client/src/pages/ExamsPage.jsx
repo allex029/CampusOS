@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Clock, MapPin, Pencil, Plus, Timer, Trash2 } from 'lucide-react';
+import { CalendarClock, Clock, Download, MapPin, Pencil, Plus, Timer, Trash2 } from 'lucide-react';
+import { studyToolsApi } from '../api/studyTools.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import {
@@ -160,6 +161,7 @@ export function ExamsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
   const { data: subjectsRes } = useSubjectsQuery({ limit: 100 });
   const subjects = useMemo(() => subjectsRes?.data || [], [subjectsRes]);
@@ -177,6 +179,18 @@ export function ExamsPage() {
   const { data, isLoading, error, refetch } = useExamsQuery(queryParams);
   const exams = data?.data || [];
   const deleteExam = useDeleteExam();
+
+  async function handleExportIcs() {
+    setExporting(true);
+    try {
+      await studyToolsApi.exportCalendarIcs();
+      toast.success('Calendar (.ics) downloaded.');
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to export calendar (.ics).'));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function handleConfirmDelete() {
     if (!deleting) return;
@@ -198,17 +212,23 @@ export function ExamsPage() {
             All exam dates and reminders shown in {timezone}.
           </p>
         </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setModalOpen(true);
-          }}
-          disabled={subjects.length === 0}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Exam
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" loading={exporting} onClick={handleExportIcs}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export .ics
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            disabled={subjects.length === 0}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add Exam
+          </Button>
+        </div>
       </div>
 
       <Card className="p-4">
