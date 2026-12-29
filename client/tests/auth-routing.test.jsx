@@ -151,7 +151,7 @@ describe('auth and routing', () => {
     expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
   });
 
-  it('shows only Admin navigation item for admin role and hides all student menu items', async () => {
+  it('redirects admin from /dashboard straight to /admin and hides all student menu items', async () => {
     renderWithProviders(<AppRoutes />, {
       route: '/dashboard',
       authValue: {
@@ -162,6 +162,7 @@ describe('auth and routing', () => {
     });
 
     const nav = await screen.findByRole('navigation', { name: /main navigation/i });
+    expect(await screen.findByRole('heading', { name: /^admin$/i })).toBeInTheDocument();
     expect(nav).toHaveTextContent('Admin');
     expect(screen.getByText('Admin Console')).toBeInTheDocument();
 
@@ -186,5 +187,22 @@ describe('auth and routing', () => {
     }
     expect(screen.queryByRole('link', { name: /notifications/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/pending assignments/i)).not.toBeInTheDocument();
+  });
+
+  it('waits for profileLoading before rendering student sidebar to prevent admin flicker', async () => {
+    renderWithProviders(<AppRoutes />, {
+      route: '/dashboard',
+      authValue: {
+        isAuthenticated: true,
+        loading: false,
+        profileLoading: true,
+        user: { uid: 'admin1', email: 'admin@example.com' },
+        profile: null,
+      },
+    });
+
+    expect(await screen.findByText(/loading workspace/i)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument();
   });
 });

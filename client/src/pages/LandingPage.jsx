@@ -180,7 +180,10 @@ const NAV_LINKS = [
 ];
 
 export function LandingPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
+  const homeRoute = isAdmin ? '/admin' : '/dashboard';
+  const homeLabel = isAdmin ? 'Go to admin console' : 'Go to dashboard';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -233,10 +236,10 @@ export function LandingPage() {
           <div className="hidden items-center gap-2.5 md:flex">
             {isAuthenticated ? (
               <Link
-                to="/dashboard"
+                to={homeRoute}
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
               >
-                <span>Go to dashboard</span>
+                <span>{homeLabel}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
@@ -300,11 +303,11 @@ export function LandingPage() {
             <div className="mt-3 flex flex-col gap-2 border-t border-slate-700/40 pt-3">
               {isAuthenticated ? (
                 <Link
-                  to="/dashboard"
+                  to={homeRoute}
                   onClick={() => setMobileMenuOpen(false)}
                   className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 motion-reduce:transition-none"
                 >
-                  <span>Go to dashboard</span>
+                  <span>{homeLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               ) : (
@@ -360,10 +363,10 @@ export function LandingPage() {
                 {isAuthenticated ? (
                   <>
                     <Link
-                      to="/dashboard"
+                      to={homeRoute}
                       className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-5 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
                     >
-                      <span>Go to dashboard</span>
+                      <span>{homeLabel}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                     <a
@@ -622,10 +625,10 @@ export function LandingPage() {
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
                 {isAuthenticated ? (
                   <Link
-                    to="/dashboard"
+                    to={homeRoute}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-6 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
                   >
-                    <span>Go to dashboard</span>
+                    <span>{homeLabel}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 ) : (
@@ -674,10 +677,10 @@ export function LandingPage() {
               ))}
               {isAuthenticated ? (
                 <Link
-                  to="/dashboard"
+                  to={homeRoute}
                   className="font-medium text-blue-400 transition-colors hover:text-blue-300 motion-reduce:transition-none"
                 >
-                  Go to dashboard
+                  {homeLabel}
                 </Link>
               ) : (
                 <>

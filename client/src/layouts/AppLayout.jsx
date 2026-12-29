@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Bell,
   BookOpenText,
@@ -136,6 +136,14 @@ export function AppLayout() {
   const pageTitle = getPageTitle(location.pathname);
 
   const isAdmin = profile?.role === 'admin';
+  const isAdminRoute =
+    location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+
+  // Automatically route admins directly into the Admin Console without rendering student pages.
+  if (isAdmin && !isAdminRoute) {
+    return <Navigate to="/admin" replace />;
+  }
+
   const visibleNavItems = NAV_ITEMS.filter((item) =>
     isAdmin ? Boolean(item.adminOnly) : !item.adminOnly,
   );

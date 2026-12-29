@@ -3,13 +3,13 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { PageLoader } from '../components/ui/StateViews.jsx';
 
 export function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, profileLoading } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  if (loading || (isAuthenticated && profileLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0b1120]">
-        <PageLoader label="Verifying session..." />
+        <PageLoader label="Loading workspace..." />
       </div>
     );
   }

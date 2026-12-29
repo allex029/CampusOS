@@ -50,8 +50,16 @@ function getRedirectTarget(locationState) {
 }
 
 export function LoginPage() {
-  const { isAuthenticated, isConfigured, authError, clearAuthError, signInWithEmail, signInWithGoogle } =
-    useAuth();
+  const {
+    isAuthenticated,
+    isConfigured,
+    profile,
+    profileLoading,
+    authError,
+    clearAuthError,
+    signInWithEmail,
+    signInWithGoogle,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = getRedirectTarget(location.state);
@@ -65,7 +73,11 @@ export function LoginPage() {
   const [statusMessage, setStatusMessage] = useState('');
 
   if (isAuthenticated) {
-    return <Navigate to={redirectTo} replace />;
+    if (profileLoading) {
+      return null;
+    }
+    const target = profile?.role === 'admin' ? '/admin' : redirectTo;
+    return <Navigate to={target} replace />;
   }
 
   const displayedError = error || authError || '';
