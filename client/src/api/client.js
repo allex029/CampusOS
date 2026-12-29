@@ -32,7 +32,10 @@ async function request(path, options = {}) {
     if (qs) url += `?${qs}`;
   }
 
-  const finalHeaders = { ...headers };
+  const finalHeaders = {
+    'X-CampusOS-Client': '2',
+    ...headers,
+  };
   const token = await tokenProvider();
   if (token) {
     finalHeaders.Authorization = `Bearer ${token}`;
@@ -48,6 +51,7 @@ async function request(path, options = {}) {
     method,
     headers: finalHeaders,
     body: finalBody,
+    cache: 'no-store',
     signal,
   });
 

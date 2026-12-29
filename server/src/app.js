@@ -52,6 +52,7 @@ export function createApp() {
 
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.disable('etag');
 
   app.use((req, res, next) => {
     const reqId = req.headers['x-request-id'] || crypto.randomUUID();
@@ -94,6 +95,11 @@ export function createApp() {
     if (!isProtectedPath(req.path)) return next();
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Pragma', 'no-cache');
+    // Force browsers running stale pre-rebuild cached bundles (missing current client header)
+    // to purge their HTTP disk cache (preserving Firebase auth/cookies/storage).
+    if (req.method === 'GET' && req.path === '/me' && req.headers['x-campusos-client'] !== '2') {
+      res.setHeader('Clear-Site-Data', '"cache"');
+    }
     return authenticate(req, res, next);
   });
 

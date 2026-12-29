@@ -21,7 +21,11 @@ describe('apiClient baseline', () => {
       '/api/v1/assignments?page=2&limit=10',
       expect.objectContaining({
         method: 'GET',
-        headers: expect.objectContaining({ Authorization: 'Bearer tok-123' }),
+        cache: 'no-store',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer tok-123',
+          'X-CampusOS-Client': '2',
+        }),
       }),
     );
   });

@@ -217,4 +217,26 @@ describe('Auth & Core integration', () => {
     expect(res.body.error.code).toBe('BAD_REQUEST');
     expect(res.body.error.requestId).toBeTruthy();
   });
+
+  it('disables ETag/caching on /api/v1/me and triggers Clear-Site-Data for stale clients', async () => {
+    const stale = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', 'Bearer test:test-uid-1:alice@example.com:Alice Smith');
+
+    expect(stale.status).toBe(200);
+    expect(stale.headers['cache-control']).toBe('private, no-store');
+    expect(stale.headers.pragma).toBe('no-cache');
+    expect(stale.headers.etag).toBeUndefined();
+    expect(stale.headers['clear-site-data']).toBe('"cache"');
+
+    const fresh = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', 'Bearer test:test-uid-1:alice@example.com:Alice Smith')
+      .set('X-CampusOS-Client', '2');
+
+    expect(fresh.status).toBe(200);
+    expect(fresh.headers['cache-control']).toBe('private, no-store');
+    expect(fresh.headers.etag).toBeUndefined();
+    expect(fresh.headers['clear-site-data']).toBeUndefined();
+  });
 });
