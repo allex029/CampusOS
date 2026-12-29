@@ -15,6 +15,7 @@ vi.mock('../../src/middleware/auth.js', () => ({
     req.user = { ...activeUserRef.current };
     next();
   },
+  requireAdmin: (_req, _res, next) => next(),
 }));
 
 import { createApp } from '../../src/app.js';
