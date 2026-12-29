@@ -109,7 +109,11 @@ export function NotesChatPage() {
   const [chatError, setChatError] = useState('');
   const [activeCitation, setActiveCitation] = useState(null);
 
-  const { data: subjectsRes } = useSubjectsQuery({ limit: 100 });
+  const {
+    data: subjectsRes,
+    error: subjectsError,
+    refetch: refetchSubjects,
+  } = useSubjectsQuery({ limit: 100 });
   const subjects = useMemo(() => subjectsRes?.data || [], [subjectsRes]);
   const subjectById = useMemo(
     () => new Map(subjects.map((s) => [s.id, s])),
@@ -328,7 +332,9 @@ export function NotesChatPage() {
                   onChange={(e) => setUploadSubjectId(e.target.value)}
                   disabled={subjects.length === 0}
                 >
-                  {subjects.length === 0 ? (
+                  {subjectsError ? (
+                    <option value="">Could not load subjects</option>
+                  ) : subjects.length === 0 ? (
                     <option value="">No subjects yet</option>
                   ) : (
                     subjects.map((s) => (
@@ -360,7 +366,14 @@ export function NotesChatPage() {
                 </Button>
               </div>
             </div>
-            {subjects.length === 0 ? (
+            {subjectsError ? (
+              <ErrorState
+                title="Could not load subjects"
+                error={subjectsError}
+                onRetry={refetchSubjects}
+                className="mt-3 py-4"
+              />
+            ) : subjects.length === 0 ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2.5 text-xs text-amber-100">
                 <span>
                   Create a subject first so your PDF notes can be organized and uploaded.

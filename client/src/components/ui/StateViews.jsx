@@ -76,6 +76,11 @@ export function ErrorState({ title = 'Unable to load data', error, onRetry, clas
       </div>
       <h3 className="mt-3 text-sm font-semibold text-rose-100">{title}</h3>
       <p className="mt-1 max-w-md text-xs text-rose-200/80">{message}</p>
+      {error?.requestId && (
+        <p className="mt-1.5 font-mono text-[11px] text-rose-300/70">
+          Request ID: {error.requestId}
+        </p>
+      )}
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry} className="mt-4">
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

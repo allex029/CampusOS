@@ -29,6 +29,7 @@ vi.mock('../src/api/notifications.api.js', () => ({
 describe('auth and routing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     academicApi.getDashboard.mockResolvedValue({
       data: {
         pendingAssignments: [],
@@ -129,12 +130,16 @@ describe('auth and routing', () => {
       'Exam Timetable',
       'Attendance',
       'Study Planner',
+      'Exam Planner',
+      'Past Papers',
+      'Mock Tests',
       'Notifications',
       'Settings',
     ];
     for (const label of expectedLabels) {
       expect(nav).toHaveTextContent(label);
     }
+    expect(nav).not.toHaveTextContent('Admin');
 
     expect(screen.getByRole('link', { name: /skip to main content/i })).toHaveAttribute(
       'href',
@@ -144,5 +149,19 @@ describe('auth and routing', () => {
 
     await user.click(screen.getByRole('button', { name: /collapse sidebar/i }));
     expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
+  });
+
+  it('shows Admin navigation item only when profile role is admin', async () => {
+    renderWithProviders(<AppRoutes />, {
+      route: '/dashboard',
+      authValue: {
+        isAuthenticated: true,
+        user: { uid: 'admin1', email: 'admin@example.com' },
+        profile: { id: 'a1', name: 'Admin', email: 'admin@example.com', role: 'admin' },
+      },
+    });
+
+    const nav = await screen.findByRole('navigation', { name: /main navigation/i });
+    expect(nav).toHaveTextContent('Admin');
   });
 });

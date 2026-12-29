@@ -71,7 +71,7 @@ if not "%ENV_RC%"=="0" exit /b %ENV_RC%
 call :load_ports
 
 echo [INFO] Building and starting CampusOS stack...
-docker compose up --build -d
+docker compose up --build -d --remove-orphans
 if errorlevel 1 (
     echo [ERROR] Failed to start Docker Compose stack.
     docker compose ps

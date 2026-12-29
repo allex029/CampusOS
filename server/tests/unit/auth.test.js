@@ -291,6 +291,46 @@ describe('auth middleware', () => {
     });
   });
 
+  it('never puts role in both $setOnInsert and $set when promoting verified ADMIN_EMAILS user (Mongo code 40 regression)', async () => {
+    const prevAdmins = env.adminEmails;
+    env.adminEmails = ['admin@example.com'];
+    try {
+      const id = new mongoose.Types.ObjectId();
+      const upsertSpy = vi.spyOn(User, 'findOneAndUpdate').mockResolvedValue({
+        _id: id,
+        firebaseUid: 'admin-uid-1',
+        name: 'Admin User',
+        email: 'admin@example.com',
+        role: 'admin',
+        isBlocked: false,
+        dailyAiLimit: null,
+        course: '',
+        semester: '',
+        timezone: 'Asia/Kolkata',
+        attendanceThreshold: 75,
+        ragDocVersion: 1,
+        __v: 0,
+      });
+
+      const req = {
+        headers: {
+          authorization: 'Bearer test:admin-uid-1:admin@example.com:Admin User:verified',
+        },
+      };
+      const next = vi.fn();
+      await authenticate(req, {}, next);
+
+      expect(upsertSpy).toHaveBeenCalledTimes(1);
+      const updateDoc = upsertSpy.mock.calls[0][1];
+      expect(updateDoc.$set?.role).toBe('admin');
+      expect(updateDoc.$setOnInsert).not.toHaveProperty('role');
+      expect(next).toHaveBeenCalledWith();
+      expect(req.user.role).toBe('admin');
+    } finally {
+      env.adminEmails = prevAdmins;
+    }
+  });
+
   it('rejects test stub tokens when NODE_ENV is production even if stubsEnabled is forced true', async () => {
     env.NODE_ENV = 'production';
     env.stubsEnabled = true;

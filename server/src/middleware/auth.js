@@ -194,8 +194,8 @@ async function upsertUser({ uid, email, name, emailVerified = false }) {
           timezone: env.DEFAULT_TIMEZONE,
           attendanceThreshold: env.ATTENDANCE_WARN_THRESHOLD,
           ragDocVersion: 1,
-          ...(shouldGrantAdmin ? { role: 'admin' } : {}),
         },
+        // Never include the same field in both $setOnInsert and $set (MongoDB error code 40).
         ...(shouldGrantAdmin ? { $set: { role: 'admin' } } : {}),
       },
       {

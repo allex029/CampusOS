@@ -275,4 +275,22 @@ describe('NotesChatPage', () => {
       expect(authApi.updateMe).toHaveBeenCalledWith({ useGeneralFallback: false });
     });
   });
+
+  it('shows ErrorState with Request ID when subjects request fails instead of No subjects yet', async () => {
+    const reqErr = Object.assign(new Error('An unexpected internal error occurred'), {
+      status: 500,
+      requestId: 'req-abc-123',
+    });
+    academicApi.listSubjects.mockRejectedValue(reqErr);
+    ragApi.listDocuments.mockRejectedValue(reqErr);
+    ragApi.listChats.mockRejectedValue(reqErr);
+
+    renderWithProviders(<NotesChatPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /could not load subjects/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/create a subject first/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/request id:\s*req-abc-123/i).length).toBeGreaterThanOrEqual(1);
+  });
 });
