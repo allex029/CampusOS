@@ -136,7 +136,9 @@ export function AppLayout() {
   const pageTitle = getPageTitle(location.pathname);
 
   const isAdmin = profile?.role === 'admin';
-  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    isAdmin ? Boolean(item.adminOnly) : !item.adminOnly,
+  );
 
   function renderNavLinks(isCompact) {
     return (
@@ -202,7 +204,9 @@ export function AppLayout() {
             {!collapsed && (
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold tracking-tight text-white">CampusOS</p>
-                <p className="truncate text-[10px] text-slate-400">Student Workspace</p>
+                <p className="truncate text-[10px] text-slate-400">
+                  {isAdmin ? 'Admin Console' : 'Student Workspace'}
+                </p>
               </div>
             )}
           </div>
@@ -347,38 +351,52 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <NavLink
-              to="/notifications"
-              aria-label={
-                unreadCount > 0
-                  ? `Notifications (${unreadCount} unread)`
-                  : 'Notifications'
-              }
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/50 bg-[#111a2e] text-slate-300 hover:bg-[#17233d] hover:text-white"
-            >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-              {unreadCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#8b5cf6] px-1 text-[10px] font-semibold text-white"
-                >
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </NavLink>
-            <NavLink
-              to="/settings"
-              aria-label="Account settings"
-              className="hidden h-9 items-center gap-2 rounded-lg border border-slate-700/50 bg-[#111a2e] px-2.5 text-xs font-medium text-slate-200 hover:bg-[#17233d] sm:inline-flex"
-            >
-              <span
-                className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/20 text-[10px] font-bold text-blue-300"
-                aria-hidden="true"
+            {!isAdmin && (
+              <NavLink
+                to="/notifications"
+                aria-label={
+                  unreadCount > 0
+                    ? `Notifications (${unreadCount} unread)`
+                    : 'Notifications'
+                }
+                className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/50 bg-[#111a2e] text-slate-300 hover:bg-[#17233d] hover:text-white"
               >
-                {initials}
-              </span>
-              <span className="max-w-[120px] truncate">{displayName}</span>
-            </NavLink>
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#8b5cf6] px-1 text-[10px] font-semibold text-white"
+                  >
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </NavLink>
+            )}
+            {isAdmin ? (
+              <div className="hidden h-9 items-center gap-2 rounded-lg border border-slate-700/50 bg-[#111a2e] px-2.5 text-xs font-medium text-slate-200 sm:inline-flex">
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-500/20 text-[10px] font-bold text-violet-300"
+                  aria-hidden="true"
+                >
+                  {initials}
+                </span>
+                <span className="max-w-[120px] truncate">{displayName}</span>
+              </div>
+            ) : (
+              <NavLink
+                to="/settings"
+                aria-label="Account settings"
+                className="hidden h-9 items-center gap-2 rounded-lg border border-slate-700/50 bg-[#111a2e] px-2.5 text-xs font-medium text-slate-200 hover:bg-[#17233d] sm:inline-flex"
+              >
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-500/20 text-[10px] font-bold text-blue-300"
+                  aria-hidden="true"
+                >
+                  {initials}
+                </span>
+                <span className="max-w-[120px] truncate">{displayName}</span>
+              </NavLink>
+            )}
           </div>
         </header>
 

@@ -151,7 +151,7 @@ describe('auth and routing', () => {
     expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
   });
 
-  it('shows Admin navigation item only when profile role is admin', async () => {
+  it('shows only Admin navigation item for admin role and hides all student menu items', async () => {
     renderWithProviders(<AppRoutes />, {
       route: '/dashboard',
       authValue: {
@@ -163,5 +163,28 @@ describe('auth and routing', () => {
 
     const nav = await screen.findByRole('navigation', { name: /main navigation/i });
     expect(nav).toHaveTextContent('Admin');
+    expect(screen.getByText('Admin Console')).toBeInTheDocument();
+
+    const hiddenStudentLabels = [
+      'Dashboard',
+      'My Notes & AI Chat',
+      'MCQ Quiz',
+      'Summaries',
+      'Flashcards',
+      'Assignments',
+      'Exam Timetable',
+      'Attendance',
+      'Study Planner',
+      'Exam Planner',
+      'Past Papers',
+      'Mock Tests',
+      'Notifications',
+      'Settings',
+    ];
+    for (const label of hiddenStudentLabels) {
+      expect(nav).not.toHaveTextContent(label);
+    }
+    expect(screen.queryByRole('link', { name: /notifications/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument();
   });
 });
