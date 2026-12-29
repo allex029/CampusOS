@@ -249,6 +249,56 @@ describe('Admin Panel API & Security', () => {
     expect(res.body.data.summaryJobs.byStatus.queued).toBe(0);
   });
 
+  it('aggregates GridFS storage from documents.files (shared GRIDFS_BUCKETS) rather than fs.files', async () => {
+    mockAuthenticatedUser(makeAdminUserDoc());
+    vi.spyOn(User, 'countDocuments')
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(0);
+    vi.spyOn(Document, 'countDocuments').mockResolvedValueOnce(1);
+    vi.spyOn(SummaryJob, 'aggregate').mockResolvedValueOnce([]);
+
+    const requestedCollections = [];
+    const origDescriptor = Object.getOwnPropertyDescriptor(mongoose.connection, 'db');
+    Object.defineProperty(mongoose.connection, 'db', {
+      configurable: true,
+      value: {
+        collection(name) {
+          requestedCollections.push(name);
+          return {
+            aggregate() {
+              return {
+                async toArray() {
+                  return name === 'documents.files'
+                    ? [{ _id: null, totalBytes: 32971, fileCount: 1 }]
+                    : [];
+                },
+              };
+            },
+          };
+        },
+      },
+    });
+
+    try {
+      const res = await request(app).get('/api/v1/admin/overview').set('Authorization', adminToken);
+      expect(res.status).toBe(200);
+      expect(requestedCollections).toContain('documents.files');
+      expect(requestedCollections).not.toContain('fs.files');
+      expect(res.body.data.documents).toEqual({
+        total: 1,
+        storageBytes: 32971,
+        gridfsFiles: 1,
+      });
+    } finally {
+      if (origDescriptor) {
+        Object.defineProperty(mongoose.connection, 'db', origDescriptor);
+      } else {
+        delete mongoose.connection.db;
+      }
+    }
+  });
+
   it('returns AI usage telemetry from getAiUsageStats', async () => {
     mockAuthenticatedUser(makeAdminUserDoc());
     await recordAiUsage({

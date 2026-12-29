@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { Errors } from '../utils/AppError.js';
 
 export const DOCUMENTS_BUCKET_NAME = 'documents';
+// Single source of truth for every GridFS bucket the application writes to (documents & past papers share 'documents').
+export const GRIDFS_BUCKETS = Object.freeze([DOCUMENTS_BUCKET_NAME]);
 
 function getBucket() {
   const db = mongoose.connection?.db;
@@ -86,4 +88,49 @@ export async function deleteFile(fileId) {
     }
     throw err;
   }
+}
+
+/**
+ * Aggregates file count and total byte length across every configured GridFS bucket.
+ * Always derives collection names from GRIDFS_BUCKETS so admin metrics never drift from uploads.
+ */
+export async function getGridFsStorageStats() {
+  const db = mongoose.connection?.db;
+  if (!db || typeof db.collection !== 'function') {
+    return { storageBytes: 0, fileCount: 0, buckets: {} };
+  }
+
+  let storageBytes = 0;
+  let fileCount = 0;
+  const buckets = {};
+
+  for (const bucketName of GRIDFS_BUCKETS) {
+    const collectionName = `${bucketName}.files`;
+    const collection = db.collection(collectionName);
+    if (!collection || typeof collection.aggregate !== 'function') {
+      buckets[bucketName] = { storageBytes: 0, fileCount: 0 };
+      continue;
+    }
+
+    const rows = await collection
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            totalBytes: { $sum: { $ifNull: ['$length', 0] } },
+            fileCount: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray();
+
+    const first = rows?.[0];
+    const bBytes = Number(first?.totalBytes) || 0;
+    const bCount = Number(first?.fileCount) || 0;
+    storageBytes += bBytes;
+    fileCount += bCount;
+    buckets[bucketName] = { storageBytes: bBytes, fileCount: bCount };
+  }
+
+  return { storageBytes, fileCount, buckets };
 }

@@ -107,6 +107,8 @@ describe.skipIf(!runLive)('Live services integration (MongoDB + GridFS + Redis +
   let buildReminderJobId;
   let uploadBuffer;
   let downloadBuffer;
+  let deleteFile;
+  let getGridFsStorageStats;
   let addChunks;
   let getChromaClient;
   let pingChroma;
@@ -167,7 +169,12 @@ describe.skipIf(!runLive)('Live services integration (MongoDB + GridFS + Redis +
       REMINDER_OFFSETS_MS,
       buildReminderJobId,
     } = await import('../../../src/jobs/constants.js'));
-    ({ uploadBuffer, downloadBuffer } = await import('../../../src/services/gridfs.service.js'));
+    ({
+      uploadBuffer,
+      downloadBuffer,
+      deleteFile,
+      getGridFsStorageStats,
+    } = await import('../../../src/services/gridfs.service.js'));
     ({
       addChunks,
       getChromaClient,
@@ -776,6 +783,33 @@ describe.skipIf(!runLive)('Live services integration (MongoDB + GridFS + Redis +
         __setRedisClientsForTest({ cache: liveCacheRedis, queue: liveQueueRedis });
         deadRedis.disconnect();
       }
+    });
+  });
+
+  describe('5. GridFS admin storage metrics lifecycle', () => {
+    it('tracks uploaded file count and exact byte length and returns to baseline on delete', async () => {
+      const baseline = await getGridFsStorageStats();
+      const payload = Buffer.from('%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n');
+
+      const { fileId, length } = await uploadBuffer({
+        buffer: payload,
+        filename: 'admin-storage-live-test.pdf',
+        metadata: { userId: String(userA._id) },
+      });
+      expect(length).toBe(payload.length);
+
+      try {
+        const afterUpload = await getGridFsStorageStats();
+        expect(afterUpload.fileCount).toBe(baseline.fileCount + 1);
+        expect(afterUpload.storageBytes).toBe(baseline.storageBytes + payload.length);
+      } finally {
+        const deleted = await deleteFile(fileId);
+        expect(deleted).toBe(true);
+      }
+
+      const afterDelete = await getGridFsStorageStats();
+      expect(afterDelete.fileCount).toBe(baseline.fileCount);
+      expect(afterDelete.storageBytes).toBe(baseline.storageBytes);
     });
   });
 });

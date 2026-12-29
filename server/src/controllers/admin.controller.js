@@ -8,6 +8,7 @@ import { Document } from '../models/Document.js';
 import { Notification } from '../models/Notification.js';
 import { SummaryJob } from '../models/SummaryJob.js';
 import { User } from '../models/User.js';
+import { getGridFsStorageStats } from '../services/gridfs.service.js';
 import { getCacheRedis, isCacheRedisReady, pingRedis } from '../services/redis.service.js';
 import { cancelSummaryJob, enqueueSummaryJob } from '../services/reminder.service.js';
 import { Errors } from '../utils/AppError.js';
@@ -86,31 +87,8 @@ function toAdminUserMetadata(doc, aiUsedToday = 0) {
 
 async function getGridFsStorageBytes() {
   try {
-    const db = mongoose.connection?.db;
-    if (!db || typeof db.collection !== 'function') {
-      return { storageBytes: 0, fileCount: 0 };
-    }
-    const collection = db.collection('fs.files');
-    if (!collection || typeof collection.aggregate !== 'function') {
-      return { storageBytes: 0, fileCount: 0 };
-    }
-    const rows = await collection
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            totalBytes: { $sum: { $ifNull: ['$length', 0] } },
-            fileCount: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray();
-
-    const first = rows?.[0];
-    return {
-      storageBytes: Number(first?.totalBytes) || 0,
-      fileCount: Number(first?.fileCount) || 0,
-    };
+    const { storageBytes, fileCount } = await getGridFsStorageStats();
+    return { storageBytes, fileCount };
   } catch (err) {
     logger.warn({ errMessage: err?.message }, 'GridFS storage aggregation failed; defaulting to 0');
     return { storageBytes: 0, fileCount: 0 };
