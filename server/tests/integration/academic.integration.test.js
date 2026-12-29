@@ -13,6 +13,7 @@ vi.mock('../../src/middleware/auth.js', () => ({
     req.user = { ...TEST_USER };
     next();
   },
+  requireAdmin: (_req, _res, next) => next(),
 }));
 
 import { createApp } from '../../src/app.js';
