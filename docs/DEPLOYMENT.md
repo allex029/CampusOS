@@ -40,7 +40,7 @@ Measured empirically on a **9.80 MB, 100-page PDF (313 chunks)** inside `node:22
 ### 2.3 Ephemeral Disk for ChromaDB
 Render Free web services use ephemeral filesystems—verified empirically that recreating Chroma without a persistent volume drops vectors from `count: 1` → `count: 0` (100% loss). With Docker named volume `chroma_data`, all 50 × 384-dim test vectors survived both restart and container recreate.
 - **Free cloud alternatives behind `chroma.service.js`:**
-  - **Chroma Cloud Starter** (`$0/mo` base + `$5` **one-time** non-expiring credit).
+  - **Chroma Cloud Starter** (`$0/mo` base + `$5` **one-time** non-expiring credit). On Render, set `CHROMA_API_KEY`, `CHROMA_TENANT`, `CHROMA_DATABASE`, and `CHROMA_COLLECTION` (`CHROMA_URL` automatically defaults to `https://api.trychroma.com` when `CHROMA_API_KEY` is set; override it only for regional hosts).
   - **MongoDB Atlas M0 Vector Search** (512 MB shared storage, max 3 vector/search indexes, $0 ongoing).
 
 ---

@@ -5,7 +5,9 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useProfileQuery, useUpdateProfileMutation } from '../hooks/useProfile.js';
 import { formatDateTime, getAvailableTimezones, DEFAULT_TIMEZONE } from '../utils/date.js';
 import { extractErrorMessage } from '../utils/format.js';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { SubjectManager } from '../components/subjects/SubjectManager.jsx';
+import { CorbelPalettePicker, CorbelSegmented } from '../components/ui/corbel.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
 import { Field, Input, Select } from '../components/ui/FormFields.jsx';
@@ -13,6 +15,7 @@ import { ErrorState, LoadingSkeleton } from '../components/ui/StateViews.jsx';
 
 export function SettingsPage() {
   const { user, profile: contextProfile } = useAuth();
+  const { theme, palette, setTheme, setPalette } = useTheme();
   const { toast } = useToast();
   const { data: fetchedProfile, isLoading, error, refetch } = useProfileQuery();
   const updateProfile = useUpdateProfileMutation();
@@ -213,6 +216,48 @@ export function SettingsPage() {
               </div>
             </form>
           )}
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Appearance"
+          subtitle="Choose light or dark mode and your Corbel workspace colour palette (Ocean, Sage, Pastel, or Mono)."
+        />
+        <div className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-white">Theme</p>
+              <p className="text-xs text-slate-400">Applies immediately across this device.</p>
+            </div>
+            <CorbelSegmented
+              label="Theme mode"
+              items={[
+                { id: 'light', label: 'Light' },
+                { id: 'dark', label: 'Dark' },
+              ]}
+              value={theme}
+              onChange={(next) =>
+                setTheme(
+                  next,
+                  document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                )
+              }
+            />
+          </div>
+          <div className="border-t border-slate-700/40 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p id="cb-palette-label" className="text-sm font-semibold text-white">
+                  Palette
+                </p>
+                <p className="text-xs text-slate-400">
+                  Switch between Ocean, Sage, Pastel, and Mono accents.
+                </p>
+              </div>
+              <CorbelPalettePicker value={palette} onChange={setPalette} />
+            </div>
+          </div>
         </div>
       </Card>
 

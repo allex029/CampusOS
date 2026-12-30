@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { chunkPages, chunkText } from '../../src/services/chunker.service.js';
 import {
+  buildChromaAuthHeaders,
   buildWhereFilter,
   deleteDocumentChunks,
+  getChromaBaseUrl,
   parseChromaUrl,
   resetChromaCollectionForTests,
   setChromaCollectionForTests,
@@ -99,10 +101,41 @@ describe('Chroma service', () => {
       port: 8000,
       ssl: false,
     });
+    expect(parseChromaUrl('http://chromadb:8000', { apiKey: '' })).not.toHaveProperty('headers');
     expect(parseChromaUrl('https://chroma.example.com')).toMatchObject({
       host: 'chroma.example.com',
       port: 443,
       ssl: true,
+    });
+  });
+
+  it('supports Chroma Cloud API key authentication and default cloud host', () => {
+    expect(buildChromaAuthHeaders('')).toEqual({});
+    expect(buildChromaAuthHeaders('  ck-test-token  ')).toEqual({
+      'x-chroma-token': 'ck-test-token',
+    });
+
+    expect(getChromaBaseUrl('http://localhost:8000', 'ck-test-token')).toBe(
+      'https://api.trychroma.com',
+    );
+    expect(getChromaBaseUrl('https://europe-west1.gcp.trychroma.com/', 'ck-test-token')).toBe(
+      'https://europe-west1.gcp.trychroma.com',
+    );
+    expect(getChromaBaseUrl('http://chroma:8000', '')).toBe('http://chroma:8000');
+
+    expect(
+      parseChromaUrl('http://localhost:8000', {
+        apiKey: 'ck-test-token',
+        tenant: 'my-tenant',
+        database: 'my-db',
+      }),
+    ).toEqual({
+      host: 'api.trychroma.com',
+      port: 443,
+      ssl: true,
+      tenant: 'my-tenant',
+      database: 'my-db',
+      headers: { 'x-chroma-token': 'ck-test-token' },
     });
   });
 

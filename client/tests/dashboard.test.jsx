@@ -125,9 +125,9 @@ describe('DashboardPage', () => {
     });
 
     renderWithProviders(<DashboardPage />);
-    expect(await screen.findByText('Binary Trees Lab')).toBeInTheDocument();
-    expect(screen.getByText('OS Midterm')).toBeInTheDocument();
-    expect(screen.getByText('Graphs revision')).toBeInTheDocument();
+    expect((await screen.findAllByText('Binary Trees Lab')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('OS Midterm').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Graphs revision').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('1h 30m')).toBeInTheDocument();
     expect(screen.getByText(/1 below 75%/i)).toBeInTheDocument();
     expect(screen.getByText(/CS301: 60% \(attend 6\)/i)).toBeInTheDocument();

@@ -8,6 +8,7 @@ import { Document } from '../models/Document.js';
 import { Notification } from '../models/Notification.js';
 import { SummaryJob } from '../models/SummaryJob.js';
 import { User } from '../models/User.js';
+import { buildChromaAuthHeaders, getChromaBaseUrl } from '../services/chroma.service.js';
 import { getGridFsStorageStats } from '../services/gridfs.service.js';
 import { getCacheRedis, isCacheRedisReady, pingRedis } from '../services/redis.service.js';
 import { cancelSummaryJob, enqueueSummaryJob } from '../services/reminder.service.js';
@@ -449,14 +450,18 @@ export async function updateUserQuota(req, res, next) {
 }
 
 async function checkChromaHeartbeat() {
-  const baseUrl = String(env.CHROMA_URL || 'http://localhost:8000').replace(/\/$/, '');
+  const baseUrl = getChromaBaseUrl();
+  const headers = buildChromaAuthHeaders();
   const endpoints = [`${baseUrl}/api/v2/heartbeat`, `${baseUrl}/api/v1/heartbeat`];
 
   for (const url of endpoints) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), CHROMA_TIMEOUT_MS);
     try {
-      const resp = await fetch(url, { signal: ctrl.signal });
+      const resp = await fetch(url, {
+        signal: ctrl.signal,
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      });
       if (resp.ok) {
         return { status: 'up', endpoint: url.endsWith('/v2/heartbeat') ? 'v2' : 'v1' };
       }

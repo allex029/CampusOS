@@ -24,16 +24,46 @@ export function resetChromaCollectionForTests() {
   testCollectionOverride = null;
 }
 
-export function parseChromaUrl(chromaUrl = env.CHROMA_URL) {
-  const url = new URL(chromaUrl);
+const DEFAULT_LOCAL_CHROMA_URL = 'http://localhost:8000';
+const DEFAULT_CLOUD_CHROMA_URL = 'https://api.trychroma.com';
+
+export function buildChromaAuthHeaders(apiKey = env.CHROMA_API_KEY) {
+  const token = String(apiKey || '').trim();
+  return token ? { 'x-chroma-token': token } : {};
+}
+
+export function getChromaBaseUrl(
+  chromaUrl = env.CHROMA_URL,
+  apiKey = env.CHROMA_API_KEY,
+) {
+  const normalizedUrl = String(chromaUrl || '').trim().replace(/\/+$/, '');
+  const hasApiKey = String(apiKey || '').trim().length > 0;
+  if (hasApiKey && (!normalizedUrl || normalizedUrl === DEFAULT_LOCAL_CHROMA_URL)) {
+    return DEFAULT_CLOUD_CHROMA_URL;
+  }
+  return normalizedUrl || DEFAULT_LOCAL_CHROMA_URL;
+}
+
+export function parseChromaUrl(
+  chromaUrl = env.CHROMA_URL,
+  {
+    apiKey = env.CHROMA_API_KEY,
+    tenant = env.CHROMA_TENANT,
+    database = env.CHROMA_DATABASE,
+  } = {},
+) {
+  const resolvedUrl = getChromaBaseUrl(chromaUrl, apiKey);
+  const url = new URL(resolvedUrl);
   const ssl = url.protocol === 'https:';
   const port = url.port ? Number(url.port) : ssl ? 443 : 80;
+  const headers = buildChromaAuthHeaders(apiKey);
   return {
     host: url.hostname,
     port,
     ssl,
-    tenant: env.CHROMA_TENANT,
-    database: env.CHROMA_DATABASE,
+    tenant,
+    database,
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
   };
 }
 

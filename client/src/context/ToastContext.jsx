@@ -5,9 +5,9 @@ import { cn } from '../utils/format.js';
 export const ToastContext = createContext(null);
 
 const TONE_STYLES = {
-  success: 'border-emerald-500/40 bg-[#111a2e] text-emerald-200',
-  error: 'border-rose-500/40 bg-[#111a2e] text-rose-200',
-  info: 'border-blue-500/40 bg-[#111a2e] text-blue-200',
+  success: 'border-[var(--cb-up)]/35 bg-[var(--cb-float)] text-[var(--cb-up)]',
+  error: 'border-[var(--cb-down)]/35 bg-[var(--cb-float)] text-[var(--cb-down)]',
+  info: 'border-[var(--cb-primary)]/35 bg-[var(--cb-float)] text-[var(--cb-primary)]',
 };
 
 const TONE_ICON = {
@@ -69,12 +69,12 @@ export function ToastProvider({ children }) {
               )}
             >
               <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="flex-1 text-slate-100">{item.message}</span>
+              <span className="flex-1 text-[var(--cb-text)]">{item.message}</span>
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
                 aria-label="Dismiss notification"
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-700/40 hover:text-white"
+                className="rounded-full p-0.5 text-[var(--cb-faint)] hover:bg-[var(--cb-well)] hover:text-[var(--cb-text)]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>

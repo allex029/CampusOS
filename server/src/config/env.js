@@ -28,6 +28,7 @@ const envSchema = z.object({
   REDIS_CACHE_TTL_ANSWER: z.coerce.number().int().positive().default(3600),
 
   CHROMA_URL: z.string().default('http://localhost:8000'),
+  CHROMA_API_KEY: z.string().optional().default(''),
   CHROMA_COLLECTION: z.string().default('campusos_chunks'),
   CHROMA_TENANT: z.string().default('default_tenant'),
   CHROMA_DATABASE: z.string().default('default_database'),
