@@ -15,18 +15,17 @@ import {
   Layers,
   ListChecks,
   Lock,
-  Menu,
   MessageSquareText,
   Server,
   ShieldCheck,
   Sparkles,
   Upload,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { Card } from '../components/ui/Card.jsx';
+import { SculptureHero } from '../components/ui/liquid-sculpture-hero.jsx';
 import { ProductPreview } from '../components/landing/ProductPreview.jsx';
 import { cn } from '../utils/format.js';
 
@@ -182,6 +181,7 @@ const NAV_LINKS = [
 
 export function LandingPage() {
   const { isAuthenticated, profile } = useAuth();
+  const { theme, palette } = useTheme();
   const isAdmin = profile?.role === 'admin';
   const homeRoute = isAdmin ? '/admin' : '/dashboard';
   const homeLabel = isAdmin ? 'Go to admin console' : 'Go to dashboard';
@@ -201,206 +201,76 @@ export function LandingPage() {
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#0b1120] text-slate-100">
+    <div
+      data-theme={theme}
+      data-palette={palette}
+      className="cb cb-app relative isolate min-h-screen overflow-x-clip bg-[var(--cb-bg)] text-[var(--cb-text)] transition-colors duration-300"
+    >
+      <div className="cb-mesh pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      {/* Sticky Navigation */}
-      <header className="sticky top-0 z-40 border-b border-slate-700/40 bg-[#0b1120]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link
-            to="/"
-            className="inline-flex shrink-0 items-center gap-2.5 rounded-lg text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-500/15 text-blue-400">
-              <GraduationCap className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-            <span className="text-base font-semibold tracking-tight text-white">CampusOS</span>
-          </Link>
-
-          <nav aria-label="Primary navigation" className="hidden items-center gap-6 md:flex">
-            <a
-              href="#features"
-              className="text-sm font-medium text-slate-300 transition-colors hover:text-white motion-reduce:transition-none"
-            >
-              Features
-            </a>
-            <a
-              href="#how-it-works"
-              className="text-sm font-medium text-slate-300 transition-colors hover:text-white motion-reduce:transition-none"
-            >
-              How it works
-            </a>
-          </nav>
-
-          <div className="hidden items-center gap-2.5 md:flex">
-            {isAuthenticated ? (
-              <Button as={Link} to={homeRoute} size="md" className="h-9">
-                <span>{homeLabel}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            ) : (
-              <>
-                <Button as={Link} to="/login" variant="secondary" size="md" className="h-9 px-3.5">
-                  Log in
-                </Button>
-                <Button as={Link} to="/signup" size="md" className="h-9">
-                  Get started
-                </Button>
-              </>
-            )}
-          </div>
-
-          {/* Mobile menu toggle */}
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700/50 bg-[#111a2e] text-slate-200 transition-colors hover:bg-[#17233d] hover:text-white md:hidden motion-reduce:transition-none"
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-nav-menu"
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            {mobileMenuOpen ? (
-              <X className="h-4.5 w-4.5" aria-hidden="true" />
-            ) : (
-              <Menu className="h-4.5 w-4.5" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-
-        {/* Mobile navigation drawer */}
-        {mobileMenuOpen && (
-          <nav
-            id="mobile-nav-menu"
-            aria-label="Mobile navigation"
-            className="border-t border-slate-700/40 bg-[#0d1527] px-4 py-4 md:hidden"
-          >
-            <div className="flex flex-col gap-1">
-              <a
-                href="#features"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800/70 hover:text-white motion-reduce:transition-none"
-              >
-                Features
-              </a>
-              <a
-                href="#how-it-works"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800/70 hover:text-white motion-reduce:transition-none"
-              >
-                How it works
-              </a>
-            </div>
-            <div className="mt-3 flex flex-col gap-2 border-t border-slate-700/40 pt-3">
-              {isAuthenticated ? (
-                <Button
-                  as={Link}
-                  to={homeRoute}
-                  size="md"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="h-10 w-full"
-                >
-                  <span>{homeLabel}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    as={Link}
-                    to="/login"
-                    variant="secondary"
-                    size="md"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="h-10 w-full"
-                  >
-                    Log in
-                  </Button>
-                  <Button
-                    as={Link}
-                    to="/signup"
-                    size="md"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="h-10 w-full"
-                  >
-                    Get started
-                  </Button>
-                </>
-              )}
-            </div>
-          </nav>
-        )}
-      </header>
-
       <main id="main-content">
-        {/* Hero */}
-        <section className="relative overflow-x-clip py-14 sm:py-20 lg:py-24">
-          {/* Subtle restrained background glow */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-96 w-[44rem] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(59,130,246,0.16),rgba(139,92,246,0.08)_45%,transparent_70%)] blur-2xl"
-          />
+        {/* Exact Liquid Sculpture Hero design with CampusOS content */}
+        <SculptureHero
+          brand="CampusOS®"
+          navLinks={[
+            { label: 'Features', href: '#features' },
+            { label: 'How it works', href: '#how-it-works' },
+            { label: 'Privacy', href: '#privacy' },
+            { label: 'FAQ', href: '#faq' },
+          ]}
+          navCta={isAuthenticated ? { label: homeLabel, href: homeRoute } : { label: 'Log in', href: '/login' }}
+          eyebrow="Student workspace & study assistant"
+          headline={'One intelligent platform\nfor your student life'}
+          headlineAccent="student life"
+          body="Manage assignments, exams, attendance thresholds, and daily study sessions — then turn your own PDF lecture notes into cited AI answers, quizzes, summaries, and flashcards."
+          primaryCta={
+            isAuthenticated
+              ? { label: homeLabel, href: homeRoute }
+              : { label: 'Get started', href: '/signup' }
+          }
+          secondaryCta={
+            isAuthenticated
+              ? { label: 'Explore features', href: '#features' }
+              : { label: 'Log in', href: '/login' }
+          }
+          backdropText="CampusOS"
+        />
 
-          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
-            <div className="min-w-0 lg:col-span-5">
-              <Badge tone="blue" className="mb-5">
-                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-                Student workspace &amp; study assistant
-              </Badge>
-
-              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
-                One intelligent platform for your student life
-              </h1>
-
-              <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                Manage assignments, exams, attendance thresholds, and daily study sessions — then
-                turn your own PDF lecture notes into cited AI answers, quizzes, summaries, and
-                flashcards.
-              </p>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                {isAuthenticated ? (
-                  <>
-                    <Button as={Link} to={homeRoute} size="lg">
-                      <span>{homeLabel}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                    <Button as="a" href="#features" variant="secondary" size="lg">
-                      Explore features
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button as={Link} to="/signup" size="lg">
-                      <span>Get started</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                    <Button as={Link} to="/login" variant="secondary" size="lg">
-                      Log in
-                    </Button>
-                  </>
-                )}
+        {/* Interactive Product Preview (below the full-screen Sculpture Hero) */}
+        <section className="border-t border-[var(--cb-line)] py-14 sm:py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-xl">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--cb-primary-ink)]">
+                  Live workspace preview
+                </p>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                  See how CampusOS brings it all together
+                </h2>
               </div>
-
-              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--cb-faint)]">
                 <li className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--cb-primary)]" aria-hidden="true" />
                   <span>Per-user isolated data</span>
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <FileSearch className="h-3.5 w-3.5 text-violet-400" aria-hidden="true" />
+                  <FileSearch className="h-3.5 w-3.5 text-[var(--cb-sea)]" aria-hidden="true" />
                   <span>Page-cited PDF answers</span>
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Server className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  <Server className="h-3.5 w-3.5 text-[var(--cb-faint)]" aria-hidden="true" />
                   <span>Self-hostable stack</span>
                 </li>
               </ul>
             </div>
-
-            <div className="min-w-0 lg:col-span-7">
-              <ProductPreview />
-            </div>
+            <ProductPreview />
           </div>
         </section>
 

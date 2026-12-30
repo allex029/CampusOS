@@ -13,9 +13,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Field, Input } from '../components/ui/FormFields.jsx';
 import { PageLoader } from '../components/ui/StateViews.jsx';
+import {
+  LiquidSculptureBackdrop,
+  ThemeToggleButton,
+} from '../components/ui/liquid-sculpture-hero.jsx';
 
 function GoogleIcon({ className = 'h-4 w-4' }) {
   return (
@@ -61,6 +66,7 @@ export function LoginPage() {
     signInWithEmail,
     signInWithGoogle,
   } = useAuth();
+  const { theme, palette } = useTheme();
   const location = useLocation();
   const redirectTo = getRedirectTarget(location.state);
 
@@ -126,56 +132,99 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b1120] text-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col items-center justify-center gap-10 px-4 py-10 lg:flex-row lg:gap-16 lg:px-8">
+    <div
+      data-theme={theme}
+      data-palette={palette}
+      className="cb cb-app relative isolate min-h-screen overflow-hidden bg-[var(--cb-bg)] text-[var(--cb-text)] transition-colors duration-300"
+    >
+      {/* Ambient Corbel mesh + Interactive Liquid Sculpture particle backdrop */}
+      <div className="cb-mesh pointer-events-none fixed inset-0 -z-20 overflow-hidden" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <LiquidSculptureBackdrop
+        opacity={theme === 'dark' ? 0.48 : 0.55}
+        backdropText="CampusOS"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          background:
+            theme === 'dark'
+              ? 'radial-gradient(circle at 50% 50%, rgba(10,17,24,0.38) 0%, rgba(10,17,24,0.68) 100%)'
+              : 'radial-gradient(circle at 50% 50%, rgba(228,235,240,0.28) 0%, rgba(228,235,240,0.62) 100%)',
+        }}
+      />
+      <div className="fixed right-4 top-4 z-30">
+        <ThemeToggleButton />
+      </div>
+
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col items-center justify-center gap-10 px-4 py-10 lg:flex-row lg:gap-16 lg:px-8">
         {/* Left Brand Intro */}
         <section className="max-w-lg flex-1 text-center lg:text-left">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-slate-700/50 bg-[#111a2e] px-3.5 py-1.5 text-xs font-medium text-blue-300 transition-colors hover:border-blue-500/40 hover:text-blue-200"
+            className="inline-flex items-center gap-2.5 rounded-full border border-[var(--cb-line-2)] px-3.5 py-1.5 text-xs font-semibold text-[var(--cb-primary-ink)] shadow-sm backdrop-blur-xl transition-colors hover:border-[var(--cb-primary)]"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 84%, transparent)' }}
           >
             <GraduationCap className="h-4 w-4" aria-hidden="true" />
             CampusOS
           </Link>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Your entire semester, organized with AI grounded in your notes.
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-400 sm:text-base">
-            Track assignments, exams, attendance thresholds, and study sessions in one focused
-            workspace — and ask questions directly against your uploaded PDF lecture notes with page
-            citations.
-          </p>
+          <div
+            className="mt-5 rounded-3xl border border-[var(--cb-line)] p-5 shadow-xl backdrop-blur-xl sm:p-6"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 78%, transparent)' }}
+          >
+            <h1 className="text-3xl font-bold tracking-tight text-[var(--cb-text)] sm:text-4xl">
+              Your entire semester, organized with AI grounded in your notes.
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--cb-muted)] sm:text-base">
+              Track assignments, exams, attendance thresholds, and study sessions in one focused
+              workspace — and ask questions directly against your uploaded PDF lecture notes with page
+              citations.
+            </p>
+          </div>
 
-          <ul className="mt-7 grid gap-3 text-left sm:grid-cols-3 lg:grid-cols-1">
-            <li className="flex items-start gap-3 rounded-xl border border-slate-700/40 bg-[#111a2e]/70 p-3.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-400">
+          <ul className="mt-4 grid gap-3 text-left sm:grid-cols-3 lg:grid-cols-1">
+            <li
+              className="flex items-start gap-3 rounded-2xl border border-[var(--cb-line)] p-3.5 shadow-lg backdrop-blur-xl"
+              style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 84%, transparent)' }}
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-500/20 text-violet-400">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-white">Citation-backed AI Chat</p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="text-xs font-semibold text-[var(--cb-text)]">Citation-backed AI Chat</p>
+                <p className="mt-0.5 text-xs text-[var(--cb-muted)]">
                   Answers strictly grounded in your uploaded PDFs with document and page chips.
                 </p>
               </div>
             </li>
-            <li className="flex items-start gap-3 rounded-xl border border-slate-700/40 bg-[#111a2e]/70 p-3.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-400">
+            <li
+              className="flex items-start gap-3 rounded-2xl border border-[var(--cb-line)] p-3.5 shadow-lg backdrop-blur-xl"
+              style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 84%, transparent)' }}
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/20 text-blue-400">
                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-white">Exams &amp; Study Planner</p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="text-xs font-semibold text-[var(--cb-text)]">Exams &amp; Study Planner</p>
+                <p className="mt-0.5 text-xs text-[var(--cb-muted)]">
                   Smart timezone-aware schedules and automated reminders before deadlines.
                 </p>
               </div>
             </li>
-            <li className="flex items-start gap-3 rounded-xl border border-slate-700/40 bg-[#111a2e]/70 p-3.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+            <li
+              className="flex items-start gap-3 rounded-2xl border border-[var(--cb-line)] p-3.5 shadow-lg backdrop-blur-xl"
+              style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 84%, transparent)' }}
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400">
                 <CheckSquare className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-white">Attendance Guardrails</p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="text-xs font-semibold text-[var(--cb-text)]">Attendance Guardrails</p>
+                <p className="mt-0.5 text-xs text-[var(--cb-muted)]">
                   Track every subject against your target percentage with clear alerts.
                 </p>
               </div>
@@ -184,10 +233,13 @@ export function LoginPage() {
         </section>
 
         {/* Right Auth Card */}
-        <section className="w-full max-w-md rounded-2xl border border-slate-700/50 bg-[#111a2e] p-6 shadow-2xl shadow-black/40 sm:p-8">
+        <section
+          className="cb-auth-card w-full max-w-md rounded-3xl border border-[var(--cb-line-2)] p-6 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:p-8"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--cb-surface) 92%, transparent)' }}
+        >
           <div className="mb-6">
-            <h2 className="text-xl font-semibold text-white">Sign in to CampusOS</h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <h2 className="text-xl font-semibold text-[var(--cb-text)]">Sign in to CampusOS</h2>
+            <p className="mt-1 text-xs text-[var(--cb-muted)]">
               Continue with your student email or Google account.
             </p>
           </div>

@@ -898,6 +898,25 @@
   background-color: var(--cb-primary-soft);
 }
 
+/* High-contrast controls inside the Login auth card floating over the WebGL sculpture */
+.cb-auth-card label {
+  color: var(--cb-text);
+  font-weight: 600;
+}
+.cb-auth-card input:not([type='checkbox']):not([type='radio']) {
+  background-color: var(--cb-float);
+  border-color: var(--cb-line-2);
+  color: var(--cb-text);
+}
+.cb-auth-card button[type='button'].w-full {
+  background-color: var(--cb-float);
+  border-color: var(--cb-line-2);
+  color: var(--cb-text);
+}
+.cb-auth-card button[type='button'].w-full:hover {
+  background-color: var(--cb-glass-3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cb-mesh i,
   .cb-ping::after {
