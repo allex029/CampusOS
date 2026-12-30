@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
+import { Button } from '../components/ui/Button.jsx';
 import { Card } from '../components/ui/Card.jsx';
 import { ProductPreview } from '../components/landing/ProductPreview.jsx';
 import { cn } from '../utils/format.js';
@@ -235,27 +236,18 @@ export function LandingPage() {
 
           <div className="hidden items-center gap-2.5 md:flex">
             {isAuthenticated ? (
-              <Link
-                to={homeRoute}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-              >
+              <Button as={Link} to={homeRoute} size="md" className="h-9">
                 <span>{homeLabel}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </Button>
             ) : (
               <>
-                <Link
-                  to="/login"
-                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-700/50 bg-[#17233d] px-3.5 text-sm font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f] motion-reduce:transition-none"
-                >
+                <Button as={Link} to="/login" variant="secondary" size="md" className="h-9 px-3.5">
                   Log in
-                </Link>
-                <Link
-                  to="/signup"
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-                >
+                </Button>
+                <Button as={Link} to="/signup" size="md" className="h-9">
                   Get started
-                </Link>
+                </Button>
               </>
             )}
           </div>
@@ -302,30 +294,37 @@ export function LandingPage() {
             </div>
             <div className="mt-3 flex flex-col gap-2 border-t border-slate-700/40 pt-3">
               {isAuthenticated ? (
-                <Link
+                <Button
+                  as={Link}
                   to={homeRoute}
+                  size="md"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 motion-reduce:transition-none"
+                  className="h-10 w-full"
                 >
                   <span>{homeLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                </Button>
               ) : (
                 <>
-                  <Link
+                  <Button
+                    as={Link}
                     to="/login"
+                    variant="secondary"
+                    size="md"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-700/50 bg-[#17233d] px-4 text-sm font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f] motion-reduce:transition-none"
+                    className="h-10 w-full"
                   >
                     Log in
-                  </Link>
-                  <Link
+                  </Button>
+                  <Button
+                    as={Link}
                     to="/signup"
+                    size="md"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 motion-reduce:transition-none"
+                    className="h-10 w-full"
                   >
                     Get started
-                  </Link>
+                  </Button>
                 </>
               )}
             </div>
@@ -362,35 +361,23 @@ export function LandingPage() {
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 {isAuthenticated ? (
                   <>
-                    <Link
-                      to={homeRoute}
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-5 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-                    >
+                    <Button as={Link} to={homeRoute} size="lg">
                       <span>{homeLabel}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                    <a
-                      href="#features"
-                      className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-700/50 bg-[#17233d] px-5 text-sm font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f] motion-reduce:transition-none"
-                    >
+                    </Button>
+                    <Button as="a" href="#features" variant="secondary" size="lg">
                       Explore features
-                    </a>
+                    </Button>
                   </>
                 ) : (
                   <>
-                    <Link
-                      to="/signup"
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-5 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-                    >
+                    <Button as={Link} to="/signup" size="lg">
                       <span>Get started</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-700/50 bg-[#17233d] px-5 text-sm font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f] motion-reduce:transition-none"
-                    >
+                    </Button>
+                    <Button as={Link} to="/login" variant="secondary" size="lg">
                       Log in
-                    </Link>
+                    </Button>
                   </>
                 )}
               </div>
@@ -624,28 +611,19 @@ export function LandingPage() {
               </p>
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
                 {isAuthenticated ? (
-                  <Link
-                    to={homeRoute}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-6 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-                  >
+                  <Button as={Link} to={homeRoute} size="lg" className="px-6">
                     <span>{homeLabel}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                  </Button>
                 ) : (
                   <>
-                    <Link
-                      to="/signup"
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-6 text-sm font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500 motion-reduce:transition-none"
-                    >
+                    <Button as={Link} to="/signup" size="lg" className="px-6">
                       <span>Get started</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-700/60 bg-[#111a2e] px-6 text-sm font-medium text-slate-100 transition-colors hover:bg-[#1b2946] motion-reduce:transition-none"
-                    >
+                    </Button>
+                    <Button as={Link} to="/login" variant="secondary" size="lg" className="px-6">
                       Log in
-                    </Link>
+                    </Button>
                   </>
                 )}
               </div>

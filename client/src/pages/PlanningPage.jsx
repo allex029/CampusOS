@@ -133,13 +133,10 @@ function WeakTopicsTab() {
               title="No MCQ attempts yet"
               description="Generate and submit an MCQ quiz from your notes to see which topics and pages need revision."
               action={
-                <Link
-                  to="/mcqs"
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500"
-                >
+                <Button as={Link} to="/mcqs" size="md" className="h-9">
                   <BookOpenCheck className="h-4 w-4" aria-hidden="true" />
                   Go to MCQs
-                </Link>
+                </Button>
               }
             />
           ) : (
@@ -181,20 +178,19 @@ function WeakTopicsTab() {
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <Link
+                        <Button
+                          as={Link}
                           to={`/notes-chat?documentId=${encodeURIComponent(item.documentId || '')}`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f]"
+                          variant="secondary"
+                          size="sm"
                         >
                           <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
                           Study this
-                        </Link>
-                        <Link
-                          to="/mcqs"
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent bg-[#3b82f6] px-3 text-xs font-medium text-white transition-colors hover:bg-blue-500"
-                        >
+                        </Button>
+                        <Button as={Link} to="/mcqs" size="sm">
                           <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
                           Retry MCQs
-                        </Link>
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -804,12 +800,9 @@ function AttendanceCalculatorTab() {
                   title="No subjects found"
                   description="Add subjects and mark attendance on the Attendance page to calculate your safe margin."
                   action={
-                    <Link
-                      to="/attendance"
-                      className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500"
-                    >
+                    <Button as={Link} to="/attendance" size="md" className="h-9">
                       Open Attendance
-                    </Link>
+                    </Button>
                   }
                 />
               ) : (

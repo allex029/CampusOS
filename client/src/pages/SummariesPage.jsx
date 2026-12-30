@@ -326,13 +326,10 @@ export function SummariesPage() {
             notifications when ready.
           </p>
         </div>
-        <Link
-          to="/notes-chat"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-100 transition-colors hover:bg-[#1e2e4f]"
-        >
+        <Button as={Link} to="/notes-chat" variant="secondary" size="sm">
           <FileText className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
           Manage PDFs
-        </Link>
+        </Button>
       </div>
 
       <Card>
@@ -355,12 +352,9 @@ export function SummariesPage() {
               title="No ready PDFs available"
               description="Upload and finish processing a PDF in Notes & AI Chat before generating summaries."
               action={
-                <Link
-                  to="/notes-chat"
-                  className="inline-flex h-8 items-center justify-center rounded-lg border border-transparent bg-[#3b82f6] px-3 text-xs font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500"
-                >
+                <Button as={Link} to="/notes-chat" size="sm">
                   Go to Notes &amp; AI Chat
-                </Link>
+                </Button>
               }
             />
           ) : (
