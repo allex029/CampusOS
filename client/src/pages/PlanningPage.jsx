@@ -289,11 +289,9 @@ function RevisionPlannerTab() {
           source: item.source || 'manual',
         })),
       });
-      toast({
-        tone: 'success',
-        title: 'Revision draft generated',
-        description: `Created ${result.items?.length || 0} editable study blocks.`,
-      });
+      toast.success(
+        `Revision draft generated — created ${result.items?.length || 0} editable study blocks.`,
+      );
     } catch (err) {
       setFormError(extractErrorMessage(err, 'Failed to generate revision plan.'));
     }
@@ -393,11 +391,9 @@ function RevisionPlannerTab() {
       };
       const result = await saveMutation.mutateAsync(payload);
       const createdCount = result?.createdSessions?.length || 0;
-      toast({
-        tone: 'success',
-        title: 'Revision plan saved',
-        description: `Synced ${createdCount} study session${createdCount === 1 ? '' : 's'} to Study Planner.`,
-      });
+      toast.success(
+        `Revision plan saved — synced ${createdCount} study session${createdCount === 1 ? '' : 's'} to Study Planner.`,
+      );
       setDraft(null);
     } catch (err) {
       setFormError(extractErrorMessage(err, 'Failed to save revision plan.'));

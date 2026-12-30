@@ -229,9 +229,10 @@ export async function reserveNvidiaBudget({
   const redis = getReadyRedis();
   const key = nvidiaMinuteKey(model, new Date(now));
   const maxRpm = Math.max(1, Number(rpmLimit) || env.NVIDIA_RPM_LIMIT || 30);
-  const current = await readCounter(redis, key);
+  const next = await incrCounter(redis, key, 1, 120);
 
-  if (current + 1 > maxRpm) {
+  if (next > maxRpm) {
+    await incrCounter(redis, key, -1, 120).catch(() => {});
     const resumeAt = nextMinuteMs(now) + 1500;
     return {
       allowed: false,
@@ -241,7 +242,6 @@ export async function reserveNvidiaBudget({
     };
   }
 
-  await incrCounter(redis, key, 1, 120);
   return {
     allowed: true,
     reason: null,

@@ -7,6 +7,7 @@ import { Document } from '../models/Document.js';
 import { Notification } from '../models/Notification.js';
 import { SummaryJob } from '../models/SummaryJob.js';
 import { User } from '../models/User.js';
+import { invalidateUserCaches } from '../services/cache.service.js';
 import { buildChromaAuthHeaders, getChromaBaseUrl } from '../services/chroma.service.js';
 import { getGridFsStorageStats } from '../services/gridfs.service.js';
 import { getCacheRedis, isCacheRedisReady, pingRedis } from '../services/redis.service.js';
@@ -586,6 +587,9 @@ export async function createAnnouncement(req, res, next) {
       }));
       const inserted = await Notification.insertMany(notifications, { ordered: false });
       sentCount = Array.isArray(inserted) ? inserted.length : recipients.length;
+      await Promise.allSettled(
+        recipients.map((user) => invalidateUserCaches(String(user._id), ['dashboard'])),
+      );
     }
 
     announcement.sentCount = sentCount;

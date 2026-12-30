@@ -56,6 +56,9 @@ export function getUserDailyAiLimit(user) {
   if (typeof user?.dailyAiLimit === 'number' && Number.isFinite(user.dailyAiLimit) && user.dailyAiLimit >= 0) {
     return user.dailyAiLimit;
   }
+  if (user?.role === 'admin' && user?.dailyAiLimit == null) {
+    return null;
+  }
   return env.DEFAULT_DAILY_AI_LIMIT ?? 100;
 }
 
@@ -73,14 +76,18 @@ export async function checkAndConsumeUserAiQuota(user, count = 1) {
   if (!userId) return { allowed: true, used: 0, limit: env.DEFAULT_DAILY_AI_LIMIT };
 
   const limit = getUserDailyAiLimit(user);
-  const key = `campusos:userai:${userId}:${dayStamp()}`;
-  const used = await readKey(key);
-
-  if (used + count > limit) {
-    return { allowed: false, used, limit };
+  if (limit === null) {
+    return { allowed: true, used: 0, limit: null };
   }
 
+  const key = `campusos:userai:${userId}:${dayStamp()}`;
   const nextUsed = await incrKey(key, count, 90000);
+
+  if (nextUsed > limit) {
+    await incrKey(key, -count, 90000).catch(() => {});
+    return { allowed: false, used: Math.max(0, nextUsed - count), limit };
+  }
+
   return { allowed: true, used: nextUsed, limit };
 }
 

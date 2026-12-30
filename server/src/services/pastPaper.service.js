@@ -265,7 +265,7 @@ function buildProviderBundle() {
       : createNvidiaProvider({ model: env.NVIDIA_MODEL });
 
   const fallback =
-    resolved.provider !== 'groq' && env.GROQ_API_KEY
+    resolved.fallback === 'groq' && resolved.provider !== 'groq' && env.GROQ_API_KEY
       ? createGroqSummaryProvider({ model: env.GROQ_MODEL, priority: 'interactive' })
       : null;
 

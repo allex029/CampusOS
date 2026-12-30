@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { enforceDailyAiQuota } from '../middleware/aiQuota.js';
 import { authenticate } from '../middleware/auth.js';
 import { chatRateLimiter } from '../middleware/rateLimit.js';
 import { validate, validateObjectIdParam } from '../middleware/validate.js';
@@ -29,6 +30,7 @@ router.post(
   '/summaries/generate',
   ensureAuthenticated,
   chatRateLimiter,
+  enforceDailyAiQuota,
   validate({ body: generateSummaryBodySchema }),
   generateDocumentSummary,
 );
@@ -55,6 +57,7 @@ router.post(
 router.post(
   '/summaries/jobs/:jobId/retry',
   ensureAuthenticated,
+  enforceDailyAiQuota,
   validateObjectIdParam('jobId'),
   retrySummaryJobHandler,
 );

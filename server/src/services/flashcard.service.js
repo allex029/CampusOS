@@ -1,6 +1,7 @@
 import Groq from 'groq-sdk';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { recordAiUsage } from '../middleware/aiQuota.js';
 import { Flashcard } from '../models/Flashcard.js';
 import { AppError, Errors } from '../utils/AppError.js';
 import { parsePagination } from '../utils/pagination.js';
@@ -388,10 +389,20 @@ export async function requestFlashcardsFromLlm({
             actualTokens: completion.usage.total_tokens,
           });
         }
+        recordAiUsage({
+          provider: 'groq',
+          model: completion?.model || model,
+          tokens: completion?.usage?.total_tokens ?? 0,
+        }).catch(() => {});
         lastError = null;
         break;
       } catch (err) {
         lastError = err;
+        if (isRateLimitError(err)) {
+          recordAiUsage({ provider: 'groq', model, isError: true, is429: true }).catch(() => {});
+        } else if (!(err instanceof AppError)) {
+          recordAiUsage({ provider: 'groq', model, isError: true }).catch(() => {});
+        }
         if (err instanceof AppError) throw err;
         const canRetry = tAttempt < transientAttempts - 1 && isRetryableTransientError(err);
         if (!canRetry) break;

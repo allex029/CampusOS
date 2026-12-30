@@ -17,26 +17,31 @@ export const paginationQueryFields = {
 
 export const adminJobsQuerySchema = z.object({
   ...paginationQueryFields,
+  sortBy: z.enum(['createdAt', 'updatedAt']).optional(),
   status: z.enum(SUMMARY_JOB_STATUSES).optional(),
 });
 
 export const adminUsersQuerySchema = z.object({
   ...paginationQueryFields,
+  sortBy: z.enum(['createdAt', 'lastActiveAt', 'email']).optional(),
   q: z.string().trim().max(120).optional(),
   role: z.enum(['student', 'admin']).optional(),
   blocked: z.enum(['true', 'false']).optional(),
 });
 
-export const blockUserSchema = z
-  .object({
-    reason: z
-      .string()
-      .trim()
-      .max(300, 'Block reason must be at most 300 characters')
-      .optional()
-      .default(''),
-  })
-  .strict();
+export const blockUserSchema = z.preprocess(
+  (value) => value ?? {},
+  z
+    .object({
+      reason: z
+        .string()
+        .trim()
+        .max(300, 'Block reason must be at most 300 characters')
+        .optional()
+        .default(''),
+    })
+    .strict(),
+);
 
 export const updateQuotaSchema = z
   .object({
@@ -68,10 +73,12 @@ export const createAnnouncementSchema = z
 
 export const adminListQuerySchema = z.object({
   ...paginationQueryFields,
+  sortBy: z.enum(['createdAt']).optional(),
 });
 
 export const adminAuditLogsQuerySchema = z.object({
   ...paginationQueryFields,
+  sortBy: z.enum(['createdAt']).optional(),
   action: z.string().trim().max(100).optional(),
   targetType: z.string().trim().max(60).optional(),
 });

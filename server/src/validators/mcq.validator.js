@@ -35,5 +35,5 @@ export const mcqQuestionLlmSchema = z.object({
 
 export const mcqGenerationOutputSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
-  questions: z.array(mcqQuestionLlmSchema).min(1, 'At least one question is required').max(15),
+  questions: z.array(mcqQuestionLlmSchema).min(1, 'At least one question is required').max(25),
 });

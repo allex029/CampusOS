@@ -44,4 +44,7 @@ export const NOTIFICATION_TYPE_META = {
   study_session_soon: { label: 'Study Session', tone: 'emerald' },
   document_ready: { label: 'Notes Indexed', tone: 'emerald' },
   document_failed: { label: 'Indexing Failed', tone: 'rose' },
+  summary_ready: { label: 'Summary Ready', tone: 'emerald' },
+  summary_failed: { label: 'Summary Failed', tone: 'rose' },
+  announcement: { label: 'Announcement', tone: 'purple' },
 };

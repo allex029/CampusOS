@@ -639,4 +639,40 @@ describe('Admin Panel API & Security', () => {
     expect(res.body.data[0].action).toBe('user.block');
     expect(res.body.pagination.total).toBe(1);
   });
+
+  it('preserves sortBy query param on /admin/users, accepts empty block body, and bypasses quota for admins without explicit limit', async () => {
+    const adminDoc = makeAdminUserDoc({ dailyAiLimit: null });
+    const studentDoc = makeStudentUserDoc();
+    vi.spyOn(User, 'findOneAndUpdate').mockResolvedValue(adminDoc);
+    const findChain = makeQueryChain([studentDoc]);
+    vi.spyOn(User, 'find').mockReturnValueOnce(findChain);
+    vi.spyOn(User, 'countDocuments').mockResolvedValueOnce(1);
+
+    const listRes = await request(app)
+      .get('/api/v1/admin/users?sortBy=email&sortOrder=asc')
+      .set('Authorization', adminToken);
+    expect(listRes.status).toBe(200);
+    expect(findChain.sort).toHaveBeenCalledWith({ email: 1 });
+
+    vi.spyOn(User, 'findByIdAndUpdate').mockResolvedValueOnce({
+      ...studentDoc,
+      isBlocked: true,
+      blockedReason: '',
+      blockedAt: new Date(),
+    });
+    const blockRes = await request(app)
+      .patch(`/api/v1/admin/users/${studentId}/block`)
+      .set('Authorization', adminToken);
+    expect(blockRes.status).toBe(200);
+    expect(blockRes.body.data.isBlocked).toBe(true);
+
+    const miniApp = express();
+    miniApp.use((req, _res, next) => {
+      req.user = { id: String(adminId), role: 'admin', dailyAiLimit: null };
+      next();
+    });
+    miniApp.post('/llm', enforceDailyAiQuota, (_req, res) => res.json({ ok: true }));
+    const adminLlmRes = await request(miniApp).post('/llm');
+    expect(adminLlmRes.status).toBe(200);
+  });
 });

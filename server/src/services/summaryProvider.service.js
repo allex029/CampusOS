@@ -185,6 +185,7 @@ export function createNvidiaProvider({
       const totalAttempts = Math.max(1, Number(maxRetries) + 1);
       let useJsonSchema = jsonMode && Boolean(jsonSchema);
       let disableThinking = /nemotron|qwen/i.test(String(model || ''));
+      let downgradeRetries = 0;
       let lastErr = null;
 
       for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
@@ -238,17 +239,27 @@ export function createNvidiaProvider({
               );
             }
 
-            // Some models reject chat_template_kwargs or json_schema; downgrade cleanly once
+            // Some models reject chat_template_kwargs or json_schema; downgrade cleanly once even if maxRetries === 0
             if (
               response.status === 400 &&
               disableThinking &&
+              downgradeRetries < 2 &&
               /chat_template_kwargs|enable_thinking|extra/i.test(errMsg)
             ) {
               disableThinking = false;
+              downgradeRetries += 1;
+              attempt -= 1;
               continue;
             }
-            if (response.status === 400 && useJsonSchema && /json_schema|response_format/i.test(errMsg)) {
+            if (
+              response.status === 400 &&
+              useJsonSchema &&
+              downgradeRetries < 2 &&
+              /json_schema|response_format/i.test(errMsg)
+            ) {
               useJsonSchema = false;
+              downgradeRetries += 1;
+              attempt -= 1;
               continue;
             }
 

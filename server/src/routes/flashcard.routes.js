@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { enforceDailyAiQuota } from '../middleware/aiQuota.js';
 import { validate, validateObjectIdParam } from '../middleware/validate.js';
 import { chatRateLimiter } from '../middleware/rateLimit.js';
 import {
@@ -18,6 +19,7 @@ const router = Router();
 router.post(
   '/flashcards/generate',
   chatRateLimiter,
+  enforceDailyAiQuota,
   validate({ body: generateFlashcardsBodySchema }),
   generateFlashcards,
 );

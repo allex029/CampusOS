@@ -56,12 +56,17 @@ router.delete(
   deletePastPaperHandler,
 );
 
+function enforceDailyAiQuotaForPdfMockTest(req, res, next) {
+  if (req.body?.mcqSetId) return next();
+  return enforceDailyAiQuota(req, res, next);
+}
+
 // --- Mock Tests ---
 router.post(
   '/mock-tests',
   chatRateLimiter,
-  enforceDailyAiQuota,
   validate({ body: createMockTestBodySchema }),
+  enforceDailyAiQuotaForPdfMockTest,
   createMockTestHandler,
 );
 router.get(
