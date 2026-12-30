@@ -388,12 +388,9 @@ export function StudyPlannerPage() {
                 New Session
               </Button>
             ) : (
-              <Link
-                to="/settings"
-                className="inline-flex h-8 items-center justify-center rounded-lg border border-transparent bg-[#3b82f6] px-3 text-xs font-medium text-white shadow-sm shadow-blue-950/50 transition-colors hover:bg-blue-500"
-              >
+              <Button as={Link} to="/settings" size="sm">
                 Add Subjects in Settings
-              </Link>
+              </Button>
             )
           }
         />

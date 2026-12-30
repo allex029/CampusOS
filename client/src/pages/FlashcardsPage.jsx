@@ -242,13 +242,10 @@ export function FlashcardsPage() {
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export PDF
           </Button>
-          <Link
-            to="/notes-chat"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/50 bg-[#17233d] px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1e2e4f]"
-          >
+          <Button as={Link} to="/notes-chat" variant="secondary" size="sm">
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             Manage Notes
-          </Link>
+          </Button>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Button } from './Button.jsx';
 
 const RELOAD_STORAGE_KEY = 'campusos.chunk_reload_at';
 const RELOAD_COOLDOWN_MS = 10_000;
@@ -70,14 +71,15 @@ export class ErrorBoundary extends Component {
               ? 'A newer version of the app is available. Reload to continue.'
               : 'An unexpected error interrupted this page. Reload to try again.'}
           </p>
-          <button
+          <Button
             type="button"
+            size="lg"
             onClick={() => window.location.reload()}
-            className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#3b82f6] px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+            className="mt-5 h-10 px-4"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Reload page
-          </button>
+          </Button>
         </div>
       </div>
     );
