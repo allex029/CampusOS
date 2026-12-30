@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { getAiUsageStats, getUserAiUsageToday } from '../middleware/aiQuota.js';
 import { Announcement } from '../models/Announcement.js';
