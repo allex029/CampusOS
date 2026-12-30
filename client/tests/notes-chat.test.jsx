@@ -293,4 +293,12 @@ describe('NotesChatPage', () => {
     expect(screen.queryByText(/create a subject first/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/request id:\s*req-abc-123/i).length).toBeGreaterThanOrEqual(1);
   });
+
+  it('pre-selects document scope when navigated with ?documentId= query param', async () => {
+    renderWithProviders(<NotesChatPage />, { route: '/notes-chat?documentId=doc1' });
+
+    await screen.findAllByText('OS_Lecture_3.pdf');
+    expect(screen.getByLabelText(/search scope/i)).toHaveValue('document');
+    expect(screen.getByLabelText(/target pdf/i)).toHaveValue('doc1');
+  });
 });

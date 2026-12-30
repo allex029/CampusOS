@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -101,13 +101,23 @@ export function NotesChatPage() {
   const [deletingDoc, setDeletingDoc] = useState(null);
   const [subjectsModalOpen, setSubjectsModalOpen] = useState(false);
 
+  const [searchParams] = useSearchParams();
+  const requestedDocumentId = searchParams.get('documentId')?.trim() || '';
+
   const [selectedChatId, setSelectedChatId] = useState(null);
-  const [scopeType, setScopeType] = useState('all');
+  const [scopeType, setScopeType] = useState(() => (requestedDocumentId ? 'document' : 'all'));
   const [scopeSubjectId, setScopeSubjectId] = useState('');
-  const [scopeDocumentId, setScopeDocumentId] = useState('');
+  const [scopeDocumentId, setScopeDocumentId] = useState(requestedDocumentId);
   const [question, setQuestion] = useState('');
   const [chatError, setChatError] = useState('');
   const [activeCitation, setActiveCitation] = useState(null);
+
+  useEffect(() => {
+    if (requestedDocumentId) {
+      setScopeType('document');
+      setScopeDocumentId(requestedDocumentId);
+    }
+  }, [requestedDocumentId]);
 
   const {
     data: subjectsRes,

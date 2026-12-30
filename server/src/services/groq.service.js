@@ -360,12 +360,12 @@ export async function generateNotesAnswer({
         reservedTokens: budget.reservedTokens,
         actualTokens: completion.usage.total_tokens,
       });
-      recordAiUsage({
-        provider: 'groq',
-        model: completion?.model || model,
-        tokens: completion.usage.total_tokens,
-      }).catch(() => {});
     }
+    recordAiUsage({
+      provider: 'groq',
+      model: completion?.model || model,
+      tokens: completion?.usage?.total_tokens ?? 0,
+    }).catch(() => {});
 
     let parsed;
     try {
@@ -450,12 +450,12 @@ export async function generateGeneralAnswer({
         reservedTokens: budget.reservedTokens,
         actualTokens: completion.usage.total_tokens,
       });
-      recordAiUsage({
-        provider: 'groq',
-        model: completion?.model || model,
-        tokens: completion.usage.total_tokens,
-      }).catch(() => {});
     }
+    recordAiUsage({
+      provider: 'groq',
+      model: completion?.model || model,
+      tokens: completion?.usage?.total_tokens ?? 0,
+    }).catch(() => {});
 
     if (
       isTimeSensitiveQuestion(question) &&

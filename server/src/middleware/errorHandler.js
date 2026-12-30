@@ -16,6 +16,14 @@ function normalizeError(err) {
     };
   }
 
+  if (err?.name === 'PacingPauseError') {
+    return {
+      statusCode: 429,
+      code: 'LLM_RATE_LIMITED',
+      message: err.message || 'AI provider rate limit reached. Please try again shortly.',
+    };
+  }
+
   if (
     err?.name === 'CorsError' ||
     err?.code === 'CORS_NOT_ALLOWED' ||

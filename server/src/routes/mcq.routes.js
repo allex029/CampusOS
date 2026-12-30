@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { enforceDailyAiQuota } from '../middleware/aiQuota.js';
 import { chatRateLimiter } from '../middleware/rateLimit.js';
 import { validate, validateObjectIdParam } from '../middleware/validate.js';
 import {
@@ -19,6 +20,7 @@ const router = Router();
 router.post(
   '/mcqs/generate',
   chatRateLimiter,
+  enforceDailyAiQuota,
   validate({ body: generateMcqBodySchema }),
   generateMcqs,
 );

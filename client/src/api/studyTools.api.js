@@ -54,7 +54,10 @@ export const studyToolsApi = {
   getMockTest: (id, signal) => apiClient.get(`/mock-tests/${id}`, { signal }),
   saveMockAnswers: (id, answers) => apiClient.patch(`/mock-tests/${id}/answers`, { answers }),
   submitMockTest: (id, answers) =>
-    apiClient.post(`/mock-tests/${id}/submit`, answers ? { answers } : {}),
+    apiClient.post(
+      `/mock-tests/${id}/submit`,
+      Array.isArray(answers) && answers.length > 0 ? { answers } : {},
+    ),
 
   // Authenticated Exports
   exportSummaryPdf: (id, fallbackFilename = 'summary.pdf') =>

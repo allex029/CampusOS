@@ -83,9 +83,12 @@ export const saveMockAnswersBodySchema = z.object({
   answers: z.array(z.number().int().min(-1).max(3)).min(1),
 });
 
-export const submitMockTestBodySchema = z.object({
-  answers: z.array(z.number().int().min(-1).max(3)).min(1).optional(),
-});
+export const submitMockTestBodySchema = z.preprocess(
+  (value) => value ?? {},
+  z.object({
+    answers: z.array(z.number().int().min(-1).max(3)).min(1).optional(),
+  }),
+);
 
 export const exportFlashcardsQuerySchema = z.object({
   documentId: objectIdString.optional(),

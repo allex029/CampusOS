@@ -206,6 +206,12 @@ describe('PlanningPage', () => {
         }),
       );
     });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /save to study planner/i })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/toast is not a function/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/revision plan saved/i)).toBeInTheDocument();
   });
 
   it('updates attendance target percentage and shows safe margin / zero-class states', async () => {

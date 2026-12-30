@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { validate, validateObjectIdParam } from '../middleware/validate.js';
 import { uploadPdfMiddleware } from '../middleware/upload.js';
+import { enforceDailyAiQuota } from '../middleware/aiQuota.js';
 import { chatRateLimiter, uploadRateLimiter } from '../middleware/rateLimit.js';
 import {
   chatBodySchema,
@@ -33,7 +34,7 @@ router.get('/documents/:id/status', validateObjectIdParam('id'), getDocumentStat
 router.delete('/documents/:id', validateObjectIdParam('id'), deleteDocument);
 
 // Chat routes
-router.post('/chat', chatRateLimiter, validate({ body: chatBodySchema }), askQuestion);
+router.post('/chat', chatRateLimiter, enforceDailyAiQuota, validate({ body: chatBodySchema }), askQuestion);
 router.get('/chats', validate({ query: listChatsQuerySchema }), listChats);
 router.get('/chats/:id', validateObjectIdParam('id'), getChat);
 

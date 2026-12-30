@@ -502,4 +502,43 @@ describe('NVIDIA Summary Provider, Auto-Resume, Dedup & Reduce Integrity', () =>
     expect(calls[0].text).toContain('Ch1 Ch2 Ch3 Ch4');
     expect(calls[0].text).toContain('Ch5 Ch6 Ch7 Ch8');
   });
+
+  it('retries compatibility downgrades on HTTP 400 even when maxRetries is 0', async () => {
+    let callCount = 0;
+    const provider = createNvidiaProvider({
+      apiKey: 'nvapi-test-key',
+      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      maxRetries: 0,
+      fetchImpl: async (_url, init) => {
+        callCount += 1;
+        const body = JSON.parse(init.body);
+        if (callCount === 1) {
+          expect(body.chat_template_kwargs).toEqual({ enable_thinking: false });
+          return {
+            ok: false,
+            status: 400,
+            headers: new Headers(),
+            text: async () => JSON.stringify({ error: { message: 'Extra inputs are not permitted: chat_template_kwargs' } }),
+          };
+        }
+        expect(body.chat_template_kwargs).toBeUndefined();
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            choices: [{ message: { content: '{"summary":"ok","keyPoints":["p1"]}' } }],
+            usage: { total_tokens: 42 },
+          }),
+        };
+      },
+    });
+
+    const out = await provider.complete({
+      messages: [{ role: 'user', content: 'Summarize' }],
+      jsonMode: true,
+    });
+    expect(callCount).toBe(2);
+    expect(out.content).toContain('"summary":"ok"');
+  });
 });

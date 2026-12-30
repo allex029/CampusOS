@@ -2,6 +2,7 @@ import Groq from 'groq-sdk';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { recordAiUsage } from '../middleware/aiQuota.js';
 import { Document } from '../models/Document.js';
 import { McqSet } from '../models/McqSet.js';
 import { AppError, Errors } from '../utils/AppError.js';
@@ -380,6 +381,11 @@ async function callGroqCompletion({
           actualTokens: completion.usage.total_tokens,
         });
       }
+      recordAiUsage({
+        provider: 'groq',
+        model: completion?.model || model,
+        tokens: completion?.usage?.total_tokens ?? 0,
+      }).catch(() => {});
       return {
         content: String(content),
         model: completion?.model || model,
@@ -387,6 +393,11 @@ async function callGroqCompletion({
     } catch (err) {
       clearTimeout(timer);
       lastError = err;
+      if (isRateLimitError(err)) {
+        recordAiUsage({ provider: 'groq', model, isError: true, is429: true }).catch(() => {});
+      } else if (!(err instanceof AppError)) {
+        recordAiUsage({ provider: 'groq', model, isError: true }).catch(() => {});
+      }
       if (err instanceof AppError) throw err;
 
       const canRetry = attempt < totalAttempts - 1 && isRetryableTransientError(err);
