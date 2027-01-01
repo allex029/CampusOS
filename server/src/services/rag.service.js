@@ -373,7 +373,7 @@ export async function answerQuestion({ user, chatId, question, scope }) {
   }
 
   const overviewQuery = isOverviewQuery(question);
-  let retrievedChunks = [];
+  let retrievedChunks;
   try {
     const queryEmbedding = await embedQuery(question);
     retrievedChunks = await queryChunks({

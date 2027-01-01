@@ -63,9 +63,9 @@ describe('Weaviate service helpers', () => {
     expect(getWeaviateBaseUrl('http://localhost:8080/')).toBe('http://localhost:8080');
 
     expect(buildWeaviateAuthHeaders('')).toEqual({ 'Content-Type': 'application/json' });
-    expect(buildWeaviateAuthHeaders('  wv-secret-key  ')).toEqual({
+    expect(buildWeaviateAuthHeaders('  wv-test-token  ')).toEqual({
       'Content-Type': 'application/json',
-      Authorization: 'Bearer wv-secret-key',
+      Authorization: 'Bearer wv-test-token',
     });
   });
 
