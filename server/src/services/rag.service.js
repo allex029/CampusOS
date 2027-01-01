@@ -16,7 +16,7 @@ import { downloadBuffer, deleteFile } from './gridfs.service.js';
 import { extractPdfPages } from './pdf.service.js';
 import { chunkPages } from './chunker.service.js';
 import { embedQuery, embedTexts } from './embedding.service.js';
-import { addChunks, deleteDocumentChunks, queryChunks } from './chroma.service.js';
+import { addChunks, deleteDocumentChunks, queryChunks } from './vector.service.js';
 import { generateGeneralAnswer, generateNotesAnswer } from './groq.service.js';
 import { createNotificationOnce } from './notification.service.js';
 
@@ -373,13 +373,25 @@ export async function answerQuestion({ user, chatId, question, scope }) {
   }
 
   const overviewQuery = isOverviewQuery(question);
-  const queryEmbedding = await embedQuery(question);
-  const retrievedChunks = await queryChunks({
-    userId,
-    scope: normalizedScope,
-    queryEmbedding,
-    topK: overviewQuery ? Math.max(env.RAG_TOP_K, 10) : env.RAG_TOP_K,
-  });
+  let retrievedChunks = [];
+  try {
+    const queryEmbedding = await embedQuery(question);
+    retrievedChunks = await queryChunks({
+      userId,
+      scope: normalizedScope,
+      queryEmbedding,
+      topK: overviewQuery ? Math.max(env.RAG_TOP_K, 10) : env.RAG_TOP_K,
+    });
+  } catch (err) {
+    if (!useGeneralFallback) {
+      throw err;
+    }
+    logger.warn(
+      { err, userId, scope: normalizedScope },
+      'Vector store query failed; falling back to general AI answer',
+    );
+    retrievedChunks = [];
+  }
 
   const matchingChunks = retrievedChunks.filter((chunk) => {
     const score = typeof chunk.score === 'number' ? chunk.score : 1 - (chunk.distance ?? 1);

@@ -9,6 +9,8 @@ import { SummaryJob } from '../models/SummaryJob.js';
 import { User } from '../models/User.js';
 import { invalidateUserCaches } from '../services/cache.service.js';
 import { buildChromaAuthHeaders, getChromaBaseUrl } from '../services/chroma.service.js';
+import { isWeaviateActive } from '../services/vector.service.js';
+import { pingWeaviate } from '../services/weaviate.service.js';
 import { getGridFsStorageStats } from '../services/gridfs.service.js';
 import { getCacheRedis, isCacheRedisReady, pingRedis } from '../services/redis.service.js';
 import { cancelSummaryJob, enqueueSummaryJob } from '../services/reminder.service.js';
@@ -449,7 +451,11 @@ export async function updateUserQuota(req, res, next) {
   }
 }
 
-async function checkChromaHeartbeat() {
+async function checkVectorDbHeartbeat() {
+  if (isWeaviateActive()) {
+    const up = await pingWeaviate({ timeoutMs: CHROMA_TIMEOUT_MS });
+    return { status: up ? 'up' : 'down', endpoint: up ? 'weaviate' : null };
+  }
   const baseUrl = getChromaBaseUrl();
   const headers = buildChromaAuthHeaders();
   const endpoints = [`${baseUrl}/api/v2/heartbeat`, `${baseUrl}/api/v1/heartbeat`];
@@ -507,7 +513,7 @@ export async function getSystemHealth(_req, res, next) {
     const mongoUp = mongoose.connection?.readyState === 1;
     const [redisUp, chroma, worker] = await Promise.all([
       pingRedis().catch(() => false),
-      checkChromaHeartbeat(),
+      checkVectorDbHeartbeat(),
       checkWorkerHeartbeat(),
     ]);
 

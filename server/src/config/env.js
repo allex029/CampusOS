@@ -27,11 +27,17 @@ const envSchema = z.object({
   REDIS_CACHE_TTL_ATTENDANCE: z.coerce.number().int().positive().default(300),
   REDIS_CACHE_TTL_ANSWER: z.coerce.number().int().positive().default(3600),
 
+  VECTOR_DB_PROVIDER: z.enum(['chroma', 'weaviate']).optional(),
+
   CHROMA_URL: z.string().default('http://localhost:8000'),
   CHROMA_API_KEY: z.string().optional().default(''),
   CHROMA_COLLECTION: z.string().default('campusos_chunks'),
   CHROMA_TENANT: z.string().default('default_tenant'),
   CHROMA_DATABASE: z.string().default('default_database'),
+
+  WEAVIATE_URL: z.string().optional().default(''),
+  WEAVIATE_API_KEY: z.string().optional().default(''),
+  WEAVIATE_COLLECTION: z.string().default('CampusOSChunk'),
 
   GROQ_API_KEY: z.string().optional().default(''),
   GROQ_MODEL: z.string().default('openai/gpt-oss-20b'),
