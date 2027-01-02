@@ -1,0 +1,10 @@
+title = "CampusOS gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore known false-positive dummy test token removed from HEAD (commit b6e04c5)"
+regexes = [
+  '''wv-secret-key''',
+]
