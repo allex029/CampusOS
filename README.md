@@ -98,6 +98,22 @@ npx playwright install chromium
 E2E_BASE_URL=http://localhost:3000 E2E_API_URL=http://localhost:5000/api/v1 E2E_ENABLE_STUBS=true npx playwright test
 ```
 
+## Live Deployment & UptimeRobot Monitoring
+
+- **Frontend (Vercel):** `https://campus-os-mgnb.vercel.app/`
+- **Backend API (Render):** `https://campusos11.onrender.com`
+- **Vector DB:** Weaviate Cloud (`VECTOR_DB_PROVIDER=weaviate`) or ChromaDB (`chroma`)
+
+### UptimeRobot Monitors
+| Friendly Name | Type | URL | Interval | Keyword |
+|---|---|---|---|---|
+| `CampusOS Backend Health` | HTTP(s) | `https://campusos11.onrender.com/api/v1/health` | 5 min | — |
+| `CampusOS Backend Health (Keyword)` | Keyword | `https://campusos11.onrender.com/api/v1/ready` | 5 min | `ready` (exists) |
+| `CampusOS Frontend (Vercel)` | HTTP(s) | `https://campus-os-mgnb.vercel.app/` | 5 min | — |
+
+### Status Page Setup
+In UptimeRobot, create a dedicated **`CampusOS Status`** public status page (separate from `CodeSentinel Status`) under **Status pages → + Add Status Page**, attach the 3 CampusOS monitors above, and save.
+
 ## Documentation
 
 - [Architecture & Security](docs/ARCHITECTURE.md)
