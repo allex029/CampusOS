@@ -33,6 +33,11 @@ export function startDocumentWorker(connection, options = {}) {
     {
       connection,
       concurrency: options.concurrency ?? 1,
+      // Local MiniLM embedding can block the event loop briefly on small free-tier CPUs;
+      // extend lock duration so BullMQ does not prematurely stall active ingestion jobs.
+      lockDuration: options.lockDuration ?? 180_000,
+      stalledInterval: options.stalledInterval ?? 60_000,
+      maxStalledCount: options.maxStalledCount ?? 2,
     },
   );
 

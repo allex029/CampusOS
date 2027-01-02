@@ -217,58 +217,53 @@ export async function addChunksWeaviate({ chunks, embeddings }) {
 
 export async function queryChunksWeaviate({ userId, scope, queryEmbedding, topK = env.RAG_TOP_K }) {
   const className = await ensureWeaviateCollection();
-  const where = buildWeaviateWhereFilter({ userId, scope });
+  const filters = buildWeaviateWhereFilter({ userId, scope });
   const limit = Math.max(1, Math.min(100, Number(topK) || env.RAG_TOP_K));
-  const vectorLiteral = JSON.stringify(queryEmbedding);
-  const whereLiteral = JSON.stringify(where).replace(/"([^"]+)":/g, '$1:');
 
-  const graphql = `{
-    Get {
-      ${className}(
-        nearVector: { vector: ${vectorLiteral} }
-        where: ${whereLiteral}
-        limit: ${limit}
-      ) {
-        chunkId
-        text
-        userId
-        subjectId
-        documentId
-        documentName
-        page
-        chunkIndex
-        _additional {
-          id
-          distance
-        }
-      }
-    }
-  }`;
-
-  const data = await weaviateRequest('/v1/graphql', {
+  const data = await weaviateRequest(`/v1/search/${encodeURIComponent(className)}/near-vector`, {
     method: 'POST',
-    body: { query: graphql },
+    body: {
+      vector: queryEmbedding,
+      limit,
+      filters,
+      returnProperties: [
+        'chunkId',
+        'text',
+        'userId',
+        'subjectId',
+        'documentId',
+        'documentName',
+        'page',
+        'chunkIndex',
+      ],
+      returnMetadata: ['distance'],
+    },
   });
 
-  if (Array.isArray(data?.errors) && data.errors.length > 0) {
-    throw new Error(`Weaviate GraphQL error: ${data.errors.map((e) => e.message).join('; ')}`);
-  }
+  const rows =
+    (Array.isArray(data?.data?.[className]) && data.data[className]) ||
+    (Array.isArray(data?.objects) && data.objects) ||
+    [];
 
-  const rows = data?.data?.Get?.[className] ?? [];
   return rows.map((row) => {
+    const props = row?.properties ?? row ?? {};
     const distance =
-      typeof row?._additional?.distance === 'number' ? row._additional.distance : 1;
+      typeof row?.metadata?.distance === 'number'
+        ? row.metadata.distance
+        : typeof row?._additional?.distance === 'number'
+          ? row._additional.distance
+          : 1;
     const score = Math.max(0, Math.min(1, 1 - distance));
     return {
-      id: row.chunkId || row._additional?.id || '',
-      text: row.text ?? '',
+      id: props.chunkId || row?.id || row?._additional?.id || '',
+      text: props.text ?? '',
       metadata: {
-        userId: row.userId ?? '',
-        subjectId: row.subjectId ?? '',
-        documentId: row.documentId ?? '',
-        documentName: row.documentName ?? 'Document',
-        page: Math.max(1, Number(row.page) || 1),
-        chunkIndex: Math.max(0, Number(row.chunkIndex) || 0),
+        userId: props.userId ?? '',
+        subjectId: props.subjectId ?? '',
+        documentId: props.documentId ?? '',
+        documentName: props.documentName ?? 'Document',
+        page: Math.max(1, Number(props.page) || 1),
+        chunkIndex: Math.max(0, Number(props.chunkIndex) || 0),
       },
       distance,
       score,
